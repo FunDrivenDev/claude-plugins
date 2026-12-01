@@ -42,7 +42,7 @@ Everything the plugin does to a terminal goes through one port, `scripts/termina
 | Adapter | Found by | Relay | Tab title | Bell | Status on the tab |
 | --- | --- | --- | --- | --- | --- |
 | `tmux` | `TMUX_PANE` | types | window name | yes | no |
-| `rex` | `REX_SESSION`, `REX_BLOCK` | types | tab label | yes | OSC 7501, record `handover` |
+| `rex` | `REX_BLOCK` (its session from `REX_SESSION`, or else `rex block inspect`) | types | tab label | yes | OSC 7501, record `handover` |
 | `command` | `terminal` set to `command` | through `terminal_command` | what your command does | what your command does | what your command does |
 | loop | `HANDOVER_RELAY_FILE` | restarts `claude` | no | no | no |
 
