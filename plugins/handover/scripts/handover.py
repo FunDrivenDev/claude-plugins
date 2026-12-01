@@ -1847,13 +1847,17 @@ def afk_texts(afk):
 
 def afk_start(st, sid, goal, until, how, yolo=False):
     """Turn AFK mode on in this session's state, as a new run."""
+    term = terminal()
     st["afk"] = {
         "goal": goal,
         "until": until,
         "run": f"{time.strftime('%y%m%d-%H%M')}-{sid[:4]}",
         "since": time.time(),
         "yolo": yolo,
-        "instance": terminal().instance(),
+        "instance": term.instance(),
+        # The pane the run started in, for SessionEnd: once a Rex server is gone, a pane that exports REX_BLOCK
+        # alone (Rex 0.1.0-preview.25) can no longer name its session.
+        "terminal": {"name": term.name, "address": term.address},
     }
     st["relay_on"] = True
     st.setdefault("relay_start", relay_start())
@@ -1863,7 +1867,7 @@ def afk_start(st, sid, goal, until, how, yolo=False):
         st["afk"]["baseline"] = extra["baseline"] = baseline_mode(st.get("project"))
         extra.update(plugin_root=plugin_root(), plugin_sha=plugin_sha())
     record("afk_started", sid, run=st["afk"]["run"], how=how, until=until, goal=goal[:200], yolo=yolo, **extra)
-    retitle(terminal(), st.get("chain") or {}, st["afk"])
+    retitle(term, st.get("chain") or {}, st["afk"])
     return st["afk"]
 
 
@@ -2908,6 +2912,17 @@ def terminal():
     return TERM.detect(os.environ, option("terminal"), option("terminal_command"))
 
 
+def started_terminal(afk):
+    """The terminal this session runs in, or else the Rex pane its AFK run started in, when this pane is that one:
+    a Rex server gone (restarted, crashed) cannot name a pane's session from its REX_BLOCK."""
+    term = terminal()
+    saved = afk.get("terminal") or {}
+    block = os.environ.get("REX_BLOCK")
+    if term.name != "rex" and saved.get("name") == "rex" and block and saved.get("address", "").endswith(f" {block}"):
+        return TERM.adapter("rex", saved["address"])
+    return term
+
+
 def alert(message, term=None, state="error"):
     """Calls the user back to the keyboard: the notifier the options pick (notify.py), the terminal's bell, and a
     status left on the tab. `state` None leaves none: a run that waits goes on, and its status would go stale."""
@@ -3216,7 +3231,7 @@ def on_session_end(inp):
         return
     with S.locked(sid) as st:
         if afk_active(st) and not st.get("relay_outcome"):
-            term = terminal()
+            term = started_terminal(st["afk"])
             # resume_command types a Rex launcher: another host that recovers needs its own resume first.
             if inp.get("reason") == "other" and term.recovers and term.name == "rex":
                 # A tab closed or a host restarted: relay-recover tells them apart, and resumes after a restart.

@@ -538,6 +538,7 @@ class Recovery(unittest.TestCase):
     label = None
     chain = None
     title = "AFK ship it's goal #1"
+    block_only = False
 
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="hc")
@@ -562,6 +563,10 @@ class Recovery(unittest.TestCase):
         self.env = {**self.host.env, "REX_SESSION": self.pane[0], "REX_BLOCK": self.pane[1]}
         goal = "ship it's goal"
         state = {"afk": {"goal": goal, "until": None, "run": "r1", "since": time.time(), "yolo": True}}
+        if self.block_only:
+            # Rex 0.1.0-preview.25 exports REX_BLOCK alone: the pane AFK started in carries the session.
+            del self.env["REX_SESSION"]
+            state["afk"]["terminal"] = {"name": "rex", "address": f"{self.pane[0]} {self.pane[1]}"}
         if self.chain:
             state["chain"] = dict(self.chain)
         state["afk"]["instance"] = json.loads(self.host.rex("whoami", "--json"))["instance_id"]
@@ -647,8 +652,28 @@ class LabelledRecovery(Recovery):
     test_an_ordinary_exit_is_no_recovery = None
 
 
+class BlockOnlyRecovery(Recovery):
+    """The restart again, in a pane that exports REX_BLOCK without REX_SESSION: the server gone, the session comes
+    from the pane the run started in."""
+
+    block_only = True
+
+
 class Selection(unittest.TestCase):
     """Which adapter a session gets, by the environment it runs in."""
+
+    def test_rex_block_alone_takes_its_session_from_rex_or_finds_no_rex(self):
+        host = RexHost()
+        host.start()
+        self.addCleanup(host.stop)
+        pane = host.spawn("sleep 60", None)
+        saved = os.environ.get("REX_SERVER")
+        self.addCleanup(lambda: os.environ.pop("REX_SERVER") if saved is None else os.environ.update(REX_SERVER=saved))
+        os.environ["REX_SERVER"] = host.endpoint
+        self.assertEqual(T.detect({"REX_BLOCK": pane[1]}).address, f"{pane[0]} {pane[1]}")
+        os.environ["REX_SERVER"] = "unix:///nonexistent/rex.sock"
+        self.assertEqual(T.detect({"REX_BLOCK": pane[1], "HANDOVER_RELAY_FILE": "/f"}).name, "loop")
+        self.assertEqual(T.detect({"REX_BLOCK": pane[1]}).name, "none")
 
     def test_the_innermost_host_wins(self):
         env = {"TMUX_PANE": "%1", "REX_SESSION": "s", "REX_BLOCK": "b", "HANDOVER_RELAY_FILE": "/f"}
