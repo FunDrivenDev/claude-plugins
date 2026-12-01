@@ -977,8 +977,10 @@ test('with the situation option on, the Help tab explains Situation too', { opti
 describe('Situation', () => {
   const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
   const fail = { value: { exitCode: 1, stdout: '', stderr: 'unreachable', isStdoutTruncated: false, isStderrTruncated: false } }
+  // Microtask ticks enough for every refresh the events started to end (the mods' types give no timers): 200 fell
+  // short on Claude Code 2.1.332 once a refresh awaited one more process, the REX_BLOCK lookup.
   const settle = async () => {
-    for (let i = 0; i < 200; i++) await Promise.resolve()
+    for (let i = 0; i < 1000; i++) await Promise.resolve()
   }
   const NOTES =
     '\x1e/n/plans/26-11-16-spj-merge-plan.md\t1000\n---\nstatus: doing\ntopic: spj\n---\n\n| Wave | PR | Status | Note |\n|---|---|---|---|\n| 1 | [claude-plugins#90](https://github.com/FunDrivenDev/claude-plugins/pull/90) | 🔧 | worker running |\n' +
