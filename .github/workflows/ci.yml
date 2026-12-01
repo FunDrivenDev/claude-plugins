@@ -1,9 +1,11 @@
-# The checks of the pre-push hook, on GitHub: on each push to main and weekly, so a
+# The full checks, on GitHub: on each push to main and weekly, so a
 # Claude Code release that breaks a mod shows up with no commit of ours (the
 # validator, the mods' tests and the type-check run on the latest claude); by hand;
-# and on Renovate's pull requests, which no laptop checks. A human's pull request
-# runs none: the git hooks are its CI (hk.pkl). Linux only: the laptop's pre-push
-# hook covers macOS, and the harness needs bash 5 anyway.
+# and on every pull request, a human's and Renovate's alike. A public repo: every
+# job runs on GitHub-hosted Linux, never on the Mac Studio's self-hosted runner,
+# where a fork's pull request would run its code (fundrivenOS
+# rules/ci/github-actions.md). The git hooks run the fast checks before that
+# (hk.pkl).
 # Then, on main (a push or a run by hand) and once required-checks is green, the
 # release job versions each plugin the merged commits changed and publishes it
 # (`just release`): a PR never bumps a version, so two PRs on one plugin cannot
@@ -18,8 +20,6 @@ on:
     # Mondays, 05:17 UTC.
     - cron: "17 5 * * 1"
   workflow_dispatch:
-  # Renovate's pull requests, which no laptop checks: each job runs on them alone
-  # (`if:` below), a human pull request runs none.
   pull_request:
 
 permissions: {}
@@ -35,7 +35,6 @@ env:
 jobs:
   lint:
     name: Lint (just lint)
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'renovate[bot]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -52,7 +51,6 @@ jobs:
 
   claude:
     name: Validator, mods' tests, type-check (latest claude)
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'renovate[bot]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -90,7 +88,6 @@ jobs:
 
   audit:
     name: Audit (just audit)
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'renovate[bot]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -109,7 +106,6 @@ jobs:
 
   test:
     name: Smoke tests (just test)
-    if: github.event_name != 'pull_request' || github.event.pull_request.user.login == 'renovate[bot]'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -132,7 +128,7 @@ jobs:
     needs: [lint, test, claude, audit]
     # always(), not !cancelled(): a cancelled run must fail required-checks, not skip it
     # (GitHub counts a skipped required check as passing).
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.user.login == 'renovate[bot]')
+    if: always()
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -145,8 +141,8 @@ jobs:
         with:
           version: 2026.10.3
           install_args: just
-      # Skipped jobs are fine (the change did not need them); a failed or
-      # cancelled one is not.
+      # Every job it needs runs on every event: a failed or cancelled one
+      # fails the verdict.
       - run: |
           # shellcheck disable=SC2086 # one argument per job result
           just ci-verdict $RESULTS

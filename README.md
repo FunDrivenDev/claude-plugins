@@ -30,10 +30,9 @@ Tools are pinned in `mise.toml` and run through `just`:
 | `just typecheck` | `tsc` on each mod's TypeScript, against the types Claude Code lays, the version `mise.toml` pins |
 | `just check` | `lint`, `test`, `typecheck`, `validate` |
 | `just audit [all\|staged]` | `gitleaks` on the whole history (or the staged files), `zizmor` on the workflows |
-| `just post-status` | Posts a `checks` commit status on HEAD once GitHub has it, in the background |
 | `just ci-verdict <results>` | CI's verdict: green when each job result is `success` or `skipped` |
 
-The git hooks (`hk.pkl`) are a PR's CI: the pre-commit hook runs `just audit staged` and `just lint staged`, the pre-push hook `just check`, `just audit`, then `just post-status`. When the hooks run through `toolbox check run` (the hk dispatcher of the dotfiles), it records the pass that `toolbox pr gate` reads before a PR is marked ready or merged. The hooks run the Claude Code version `mise.toml` pins, which Renovate bumps. GitHub Actions runs no check on a human's pull request: `.github/workflows/ci.yml` runs the same checks on Linux, with the latest Claude Code, on each push to main, on Mondays (a Claude Code release can break a mod with no commit of ours), by hand and on Renovate's pull requests, which no laptop checks; a `required-checks` job passes only when every other job succeeded or was skipped. Renovate keeps the tools and the actions current under the central policy (`FunDrivenDev/renovate-config`), merging an update itself once that run passes where the policy lets it.
+The git hooks (`hk.pkl`) are the fast local gates: the pre-commit hook runs `just audit staged` and `just lint staged`, the pre-push hook `just check`. The hooks run the Claude Code version `mise.toml` pins, which Renovate bumps. `.github/workflows/ci.yml` runs the full checks on GitHub-hosted Linux, with the latest Claude Code, on every pull request, on each push to main, on Mondays (a Claude Code release can break a mod with no commit of ours) and by hand; a `required-checks` job passes only when every other job succeeded or was skipped. Renovate keeps the tools and the actions current under the central policy (`FunDrivenDev/renovate-config`), merging an update itself once that run passes where the policy lets it.
 
 ### Releases
 
