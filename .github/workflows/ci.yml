@@ -141,8 +141,8 @@ jobs:
         with:
           version: 2026.10.3
           install_args: just
-      # Skipped jobs are fine (the change did not need them); a failed or
-      # cancelled one is not.
+      # Every job it needs runs on every event: a failed or cancelled one
+      # fails the verdict.
       - run: |
           # shellcheck disable=SC2086 # one argument per job result
           just ci-verdict $RESULTS
