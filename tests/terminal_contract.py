@@ -659,8 +659,9 @@ class BlockOnlyRecovery(Recovery):
     block_only = True
 
 
-class Selection(unittest.TestCase):
-    """Which adapter a session gets, by the environment it runs in."""
+@unittest.skipUnless(shutil.which("rex"), "rex is not installed")
+class BlockOnlySelection(unittest.TestCase):
+    """A pane that exports REX_BLOCK alone (Rex 0.1.0-preview.25), on a throwaway Rex server."""
 
     def test_rex_block_alone_takes_its_session_from_rex_or_finds_no_rex(self):
         host = RexHost()
@@ -674,6 +675,10 @@ class Selection(unittest.TestCase):
         os.environ["REX_SERVER"] = "unix:///nonexistent/rex.sock"
         self.assertEqual(T.detect({"REX_BLOCK": pane[1], "HANDOVER_RELAY_FILE": "/f"}).name, "loop")
         self.assertEqual(T.detect({"REX_BLOCK": pane[1]}).name, "none")
+
+
+class Selection(unittest.TestCase):
+    """Which adapter a session gets, by the environment it runs in."""
 
     def test_the_innermost_host_wins(self):
         env = {"TMUX_PANE": "%1", "REX_SESSION": "s", "REX_BLOCK": "b", "HANDOVER_RELAY_FILE": "/f"}
