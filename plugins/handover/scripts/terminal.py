@@ -22,7 +22,8 @@ that set `recovers` would need its own resume first; the contract's Selection ca
 `adapter()` rebuilds one from its name and address, for the detached half of the relay:
 
     tmux  TMUX_PANE, the session's pane
-    rex   REX_SESSION and REX_BLOCK, the session's pane in Rex; REX_SERVER tells the rex CLI which server
+    rex   REX_BLOCK, the session's pane in Rex, and its session: REX_SESSION, or else the one `rex block inspect`
+          names (Rex 0.1.0-preview.25 exports REX_BLOCK alone); REX_SERVER tells the rex CLI which server
     command  the terminal_command option, only when `terminal` is command: sh runs it for each verb, with
           HANDOVER_VERB, HANDOVER_TEXT and HANDOVER_STATE in its environment (docs/relay.md)
     loop  HANDOVER_RELAY_FILE, the `toolbox session run` loop: nothing to type into, the relay restarts claude
@@ -297,6 +298,21 @@ def adapter(name, address=""):
     return ADAPTERS.get(name, Terminal)(address)
 
 
+def rex_session_of(block):
+    """The id of the Rex session that holds `block`, empty when rex does not name it in time."""
+    with contextlib.suppress(OSError, subprocess.SubprocessError, ValueError):
+        p = subprocess.run(
+            ["rex", "--autostart=false", "block", "inspect", block, "--json"],
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT,
+            check=False,
+        )
+        if p.returncode == 0:
+            return json.loads(p.stdout).get("session_id") or ""
+    return ""
+
+
 def detect(environ, choice="auto", command=""):
     """The adapter for the host this session runs in: `choice`, or under auto the innermost one, so that tmux
     inside another terminal is tmux. A choice the environment cannot serve gives no terminal to type into."""
@@ -306,8 +322,10 @@ def detect(environ, choice="auto", command=""):
         return Command(command)
     if choice in ("auto", "tmux") and environ.get("TMUX_PANE"):
         return Tmux(environ["TMUX_PANE"])
-    if choice in ("auto", "rex") and environ.get("REX_SESSION") and environ.get("REX_BLOCK"):
-        return Rex(f"{environ['REX_SESSION']} {environ['REX_BLOCK']}")
+    if choice in ("auto", "rex") and environ.get("REX_BLOCK"):
+        session = environ.get("REX_SESSION") or rex_session_of(environ["REX_BLOCK"])
+        if session:
+            return Rex(f"{session} {environ['REX_BLOCK']}")
     if environ.get("HANDOVER_RELAY_FILE"):
         return Loop(environ["HANDOVER_RELAY_FILE"])
     return Terminal()

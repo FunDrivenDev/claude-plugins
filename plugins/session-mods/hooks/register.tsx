@@ -460,6 +460,18 @@ async function rexSession($: EngineInterface, id: string): Promise<RexSession | 
   return out.exitCode === 0 ? rexSessionOf(out.stdout) : null
 }
 
+/** The id of the Rex session that holds `block` (Rex 0.1.0-preview.25 exports REX_BLOCK without REX_SESSION), or undefined, as an unset REX_SESSION. */
+async function rexSessionOfBlock($: EngineInterface, block: string): Promise<string | undefined> {
+  const out = await $.process.run(['rex', '--autostart=false', 'block', 'inspect', block, '--json'])
+  if (out.exitCode !== 0) return undefined
+  try {
+    const id = (JSON.parse(out.stdout) as { session_id?: unknown }).session_id
+    return typeof id === 'string' && id ? id : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Reads the Situation section anew: the topic (the Rex session's label when a note names it, else the `topic:` of
  * the last notes document the session read or wrote), its notes, and the Rex session's other tabs.
@@ -477,8 +489,8 @@ let renameOn = true
 async function refreshSituation($: EngineInterface) {
   if (!situationOn) return
   const run = ++situationRun
-  const rexId = await $.env.get('REX_SESSION')
   const ownBlock = await $.env.get('REX_BLOCK')
+  const rexId = (await $.env.get('REX_SESSION')) || (ownBlock ? await rexSessionOfBlock($, ownBlock) : undefined)
   const own = rexId ? await rexSession($, rexId) : null
   let topic: string | null = null
   let from: Situation['from'] = null

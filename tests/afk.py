@@ -236,6 +236,19 @@ class Recovery(unittest.TestCase):
         self.assertNotIn("recovering", state("r1"))
         self.assertIn("ended", state("r1")["afk"])
 
+    def test_a_run_keeps_the_pane_it_started_in(self):
+        # A pane that exports REX_BLOCK alone can no longer name its session once the server is gone: SessionEnd
+        # takes the pane the run started in.
+        host = type("Host", (H.TERM.Terminal,), {"name": "rex", "instance": lambda self: "i1"})("session:s block:b")
+        real = H.terminal
+        H.terminal = lambda: host
+        try:
+            afk = H.afk_start({}, "r2", "ship it", None, "test")
+        finally:
+            H.terminal = real
+        self.assertEqual(afk["terminal"], {"name": "rex", "address": "session:s block:b"})
+        self.assertEqual(afk["instance"], "i1")
+
 
 class FailedRelay(unittest.TestCase):
     def test_a_failed_relay_never_resumes_the_run(self):
