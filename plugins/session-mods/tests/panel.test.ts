@@ -977,8 +977,10 @@ test('with the situation option on, the Help tab explains Situation too', { opti
 describe('Situation', () => {
   const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
   const fail = { value: { exitCode: 1, stdout: '', stderr: 'unreachable', isStdoutTruncated: false, isStderrTruncated: false } }
+  // The engine's clock settles the event loop: every refresh the events started has ended.
+  let clock: ReturnType<typeof mock.clock> | undefined
   const settle = async () => {
-    for (let i = 0; i < 200; i++) await Promise.resolve()
+    await clock?.settle()
   }
   const NOTES =
     '\x1e/n/plans/26-11-16-spj-merge-plan.md\t1000\n---\nstatus: doing\ntopic: spj\n---\n\n| Wave | PR | Status | Note |\n|---|---|---|---|\n| 1 | [claude-plugins#90](https://github.com/FunDrivenDev/claude-plugins/pull/90) | 🔧 | worker running |\n' +
@@ -993,7 +995,7 @@ describe('Situation', () => {
     ],
   })
   const start = (on: Parameters<TestBody>[1], env: Record<string, string>, run: (argv: readonly string[]) => unknown) => {
-    mock.clock(on, { now: 1_000 })
+    clock = mock.clock(on, { now: 1_000 })
     on('session.usage', () => ({ value: { startedAt: 0, context: {} as never, rateLimits: [] } }))
     on('session.model', () => ({ value: 'opus' }))
     on('session.start', ($, e) => ({ cwd: e.cwd }))
