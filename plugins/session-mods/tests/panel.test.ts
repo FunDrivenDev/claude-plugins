@@ -1028,6 +1028,20 @@ describe('Situation', () => {
     await ui.unmount()
   })
 
+  test('a Rex pane that exports REX_BLOCK alone gets its session from rex block inspect', ON, async ($, on) => {
+    const ran: string[] = []
+    start(on, { REX_BLOCK: 'block:me' }, argv => {
+      ran.push(argv.join(' '))
+      if (argv[0] === 'rex' && argv.includes('inspect')) return ok('{"session_id":"session:1","block":{"block_id":"block:me"}}')
+      if (argv[0] === 'rex' && argv[1] === 'window') return ok(REX)
+      return undefined
+    })
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await settle()
+    expect(ran).toContain('rex --autostart=false block inspect block:me --json')
+    expect(ran).toContain('rex window ls -s session:1 --json')
+  })
+
   test('Main shows Handover then the Situation of the terminal session\'s topic, filled; the rest sits on Misc', ON, async ($, on) => {
     start(on, { REX_SESSION: 'session:1', REX_BLOCK: 'block:me' }, argv => {
       if (argv[0] === 'rex' && argv[1] === 'window') return ok(REX)
