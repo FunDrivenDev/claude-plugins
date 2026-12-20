@@ -242,9 +242,10 @@ def temp_path(path, session=None):
     inside = bool(TEMP_ROOT.match(path)) or bool(tmpdir and (path == tmpdir or path.startswith(tmpdir + "/")))
     if session and not inside:
         # Claude Code's scratchpad, <its temp folder>/claude-<uid>/<project>/<session id>/scratchpad, the temp folder
-        # being CLAUDE_CODE_TMPDIR, else TMPDIR or /tmp: the session ID keeps every other session's out.
+        # being CLAUDE_CODE_TMPDIR, else TMPDIR or /tmp: the session ID keeps every other session's out. Its short
+        # form, claude-<uid>/s/<number>/scratchpad, names no session: any scratchpad of that form counts.
         roots = {os.environ.get("CLAUDE_CODE_TMPDIR", "").rstrip("/"), tmpdir, "/tmp", "/private/tmp"} - {""}
-        tail = rf"/claude-{os.getuid()}/[^/]+/{re.escape(session)}/scratchpad(?:/|$)"
+        tail = rf"/claude-{os.getuid()}/(?:[^/]+/{re.escape(session)}|s/\d+)/scratchpad(?:/|$)"
         inside = any(re.match(re.escape(r) + tail, path) for r in roots)
     return inside and ".." not in path.split("/")
 
@@ -549,7 +550,11 @@ def bash_writes_outside_temp(command, cwd, session=None):
         next((t for t in seg if t not in PREFIXES and not ASSIGN.match(t) and not t.startswith("-")), "")
         for seg, _, _ in segments(command)
     ]
-    sh.split = bool(OPAQUE.search(command)) or any(w in OPAQUE_WORDS for w in first)
+    # A heredoc's body is text for the command that reads it (a script `cat` writes): a function it defines or an
+    # IFS it sets changes nothing in this shell, and segments() reads no command in it either.
+    sh.split = bool(OPAQUE.search(measure.HEREDOC.sub(lambda m: m.group(3) + "\n", command))) or any(
+        w in OPAQUE_WORDS for w in first
+    )
     # A command substitution (beyond mktemp and pwd) runs out of sight: it may rewrite a remote.
     sh.tainted = bool(
         REDIRECTS_PUSH.search(command) or re.search(r"\$\(|`|[<>]\(", PWD.sub("", MKTEMP.sub("", command)))

@@ -373,6 +373,26 @@ class BashGuard(Hook):
         ):
             self.assertFalse(self.blocks(c), c)
 
+    def test_the_short_form_of_a_scratchpad_is_a_temporary_folder(self):
+        # claude-<uid>/s/<number>/scratchpad, the form Claude Code gives when the long one would not fit: it names no
+        # session, so any scratchpad of that form counts.
+        s = f"/Users/me/Code/claude/claude-{os.getuid()}/s/214082642377/scratchpad"
+        for c in (f"S={s}; mkdir -p $S/x && echo a > $S/x/f", f"echo x > {s}/notes.md"):
+            self.assertFalse(self.blocks(c), c)
+        for c in (
+            f"echo x > /Users/me/Code/claude/claude-{os.getuid() + 1}/s/214082642377/scratchpad/f",
+            f"echo x > /Users/me/Code/claude/claude-{os.getuid()}/s/214082642377/notes.md",
+            f"echo x > /Users/me/Code/claude/claude-{os.getuid()}/s/abc/scratchpad/f",
+        ):
+            self.assertTrue(self.blocks(c), c)
+
+    def test_a_heredocs_body_changes_nothing_in_the_shell(self):
+        # A script written through a heredoc may define a function or set IFS: the folder mktemp made is still known.
+        script = "setup() { D=$R/$1; mkdir -p $D/log; }\nIFS=: read -r a b\necho a >> $log"
+        self.assertFalse(self.blocks(f"d=$(mktemp -d) && cd \"$d\" && cat > run.sh <<'EOF'\n{script}\nEOF"))
+        # The same function in the command line itself still hides what the line sets.
+        self.assertTrue(self.blocks('d=$(mktemp -d) && cd "$d" && run(){ echo a > out.txt; } && run'))
+
     def test_another_sessions_scratchpad_or_a_way_out_of_it_is_no_temporary_folder(self):
         s = self.scratchpad()
         for c in (
