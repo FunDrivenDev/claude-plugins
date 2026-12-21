@@ -35,7 +35,7 @@ Its `guard_mode` option sets what it does with both:
 
 - `off` (the default): nothing; installing the plugin changes no call.
 - `log`: the call goes through, and a would-block event (time, tool, agent type, and for an Agent call the skill running in the turn) is appended to `guard-agent-type.jsonl` in the plugin's data folder. `measure` counts the Agent ones as M9 would-block, by skill and type, and the Bash ones as M9b, by agent type, so a caller that still spawns catch-all agents, or an agent that still writes, shows up before `block` is turned on.
-- `block`: the call is refused, its reason naming the typed roles (Agent) or the `mktemp -d` way and the report (Bash); the refusal is logged, and `measure` counts it as M9 or M9b blocked.
+- `block`: the call is refused, its reason naming the typed roles (Agent) or, for Bash, the part of the command it read as a write, the `mktemp -d` way and the report; the refusal is logged, and `measure` counts it as M9 or M9b blocked.
 
 Set it in `settings.json`:
 

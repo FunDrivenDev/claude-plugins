@@ -4,7 +4,7 @@
   the plugin's typed read-only roles are named instead.
 - Bash: the plugin's own agents (agent_type delegation:*) are read-only, so a command that writes (measure's
   bash_writes, the definition M2 uses) is caught, unless every write lands in a temporary folder (a `mktemp -d`
-  one, $TMPDIR, /tmp, the session's own scratchpad, or a variable set from one): the agents' throwaway
+  one, $TMPDIR, /tmp, the session's own scratchpad in its full or short form, or a variable set from one): the agents' throwaway
   reproductions. A gh write is caught even there, and so is a push, unless its remote is a temporary path or a name
   this command line's clone or remote add set to one, with nothing in the line that can send it elsewhere. The main
   session's commands (no agent_type) and other agents' are never touched.
@@ -629,9 +629,10 @@ def main():
             )
         except Exception:  # noqa: BLE001 - an unreadable command never blocks by mistake
             return 0
-        if not part:
+        if part is None:
             return 0
         part = part if len(part) <= 120 else part[:117] + "..."
+        part = part or '""'
         reason = BASH_REASON.format(type=agent_type, part=json.dumps(part))
     else:
         return 0

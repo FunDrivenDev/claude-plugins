@@ -321,6 +321,14 @@ class BashGuard(Hook):
             out = self.run_bash(c, CLAUDE_PLUGIN_OPTION_GUARD_MODE="block")
             self.assertIn(f"it read {part} as the write", out["hookSpecificOutput"]["permissionDecisionReason"], c)
 
+    def test_an_empty_target_is_still_a_write(self):
+        for c in ('rm -rf "" build', "touch '' notes.md", "cp a ''"):
+            self.assertTrue(self.blocks(c), c)
+
+    def test_a_tab_indented_heredoc_end_hides_no_command(self):
+        c = 'd=$(mktemp -d)\ncat <<-EOF > "$d/a"\n\tx\n\tEOF\ncd() { builtin cd /work/repo; }\nEOF\ncd "$d" && rm -rf src'
+        self.assertTrue(self.blocks(c))
+
     def test_block_lets_reads_through(self):
         for c in ("git status && git log -3", "grep -rn foo . 2>/dev/null | head", "cat a > /dev/null", "ls -la"):
             self.assertFalse(self.blocks(c), c)

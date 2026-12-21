@@ -47,7 +47,7 @@ BASH_WRITE = re.compile(
 # A script's own writes, read on the raw command since they sit inside its quoted code.
 SCRIPT_WRITE = re.compile(r"\.write_(?:text|bytes)\(|\bopen\([^)]*,\s*['\"][wax]")
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?(?:\n\2\s*(?:\n|$)|$)", re.DOTALL)
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?(?:\n\t*\2\s*(?:\n|$)|$)", re.DOTALL)
 
 
 def bash_writes(command):
