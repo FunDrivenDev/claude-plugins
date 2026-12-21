@@ -329,6 +329,12 @@ class BashGuard(Hook):
         c = 'd=$(mktemp -d)\ncat <<-EOF > "$d/a"\n\tx\n\tEOF\ncd() { builtin cd /work/repo; }\nEOF\ncd "$d" && rm -rf src'
         self.assertTrue(self.blocks(c))
 
+    def test_a_plain_heredoc_ignores_a_tab_indented_end(self):
+        self.assertTrue(self.blocks("cat <<EOF > /tmp/a\nx\n\tEOF\ncd /tmp\nEOF\nrm -rf src"))
+
+    def test_a_cd_into_a_missing_short_scratchpad_may_fail(self):
+        self.assertTrue(self.blocks(f"cd /Users/me/Code/claude/claude-{os.getuid()}/s/999/scratchpad; rm -rf src"))
+
     def test_block_lets_reads_through(self):
         for c in ("git status && git log -3", "grep -rn foo . 2>/dev/null | head", "cat a > /dev/null", "ls -la"):
             self.assertFalse(self.blocks(c), c)

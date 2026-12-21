@@ -47,14 +47,14 @@ BASH_WRITE = re.compile(
 # A script's own writes, read on the raw command since they sit inside its quoted code.
 SCRIPT_WRITE = re.compile(r"\.write_(?:text|bytes)\(|\bopen\([^)]*,\s*['\"][wax]")
 QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?(?:\n\t*\2\s*(?:\n|$)|$)", re.DOTALL)
+HEREDOC = re.compile(r"<<(-)?\s*(['\"]?)(\w+)\2([^\n]*)\n.*?(?:\n(?(1)\t*)\3\s*(?:\n|$)|$)", re.DOTALL)
 
 
 def bash_writes(command):
     """Whether a Bash command changes a file, the repo or a remote, as far as its text shows."""
     if SCRIPT_WRITE.search(command):
         return True
-    bare = HEREDOC.sub(lambda m: m.group(3) + "\n", command)
+    bare = HEREDOC.sub(lambda m: m.group(4) + "\n", command)
     return bool(BASH_WRITE.search(QUOTED.sub("''", bare)))
 
 

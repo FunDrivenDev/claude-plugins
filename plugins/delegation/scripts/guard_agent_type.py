@@ -49,6 +49,7 @@ Anything else goes into your report (under Repro or Verify) for the main session
 TEMP_ROOT = re.compile(r"^(?:/private)?/(?:tmp|var/folders)(?:/|$)")
 # mktemp's arguments may hold quotes and variables, never a command of their own.
 MKTEMP = re.compile(r"\$\(\s*mktemp\b(?:[^()`$]|\$(?!\())*\)|`\s*mktemp\b(?:[^()`$]|\$(?!\())*`")
+SHORT_SCRATCHPAD = re.compile(r"/claude-\d+/s/\d+/scratchpad$")
 FRESH = "/tmp/mktemp"  # what `mktemp -d` reads as: a folder just made, empty, in no repo
 PWD = re.compile(r"\$\(\s*pwd(?:\s+-[LP])?\s*\)|`\s*pwd(?:\s+-[LP])?\s*`")
 VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
@@ -271,7 +272,7 @@ def segments(command):
     /tmp/mktemp (a plain `mktemp`, /tmp/mktemp-file) and `pwd` reads $PWD, which bash_writes_outside_temp expands.
     Each comes with whether it runs in the shell itself, so that a variable it sets lasts (not in a pipeline, a
     subshell or the background), and the separator before it."""
-    bare = measure.HEREDOC.sub(lambda m: m.group(3) + "\n", command)
+    bare = measure.HEREDOC.sub(lambda m: m.group(4) + "\n", command)
     bare = MKTEMP.sub(lambda m: FRESH if re.search(r"\s-\w*d|--directory", m.group(0)) else FRESH + "-file", bare)
     bare = PWD.sub("$PWD", bare)
     # A `$` in single quotes or escaped names no variable: hide it from bash_writes_outside_temp's expansion.
@@ -411,6 +412,10 @@ class Shell:
         dest = next((a for a in words[1:] if not a.startswith("-")), "")
         cdpath = "CDPATH" in os.environ or any("CDPATH" in w for w in words)
         to = None if cdpath and not dest.startswith("/") else self.resolve(dest)
+        if to and SHORT_SCRATCHPAD.search(to) and not os.path.isdir(to):
+            # The short form names no session: a made-up one is no folder, so the cd fails and leaves the line where
+            # it was, which may be a real one.
+            to = None
         if not lasting:  # a subshell's cd: what follows in it runs there
             self.alts.add(to)
             return
@@ -553,7 +558,7 @@ def bash_writes_outside_temp(command, cwd, session=None):
     ]
     # A heredoc's body is text for the command that reads it (a script `cat` writes): a function it defines or an
     # IFS it sets changes nothing in this shell, and segments() reads no command in it either.
-    sh.split = bool(OPAQUE.search(measure.HEREDOC.sub(lambda m: m.group(3) + "\n", command))) or any(
+    sh.split = bool(OPAQUE.search(measure.HEREDOC.sub(lambda m: m.group(4) + "\n", command))) or any(
         w in OPAQUE_WORDS for w in first
     )
     # A command substitution (beyond mktemp and pwd) runs out of sight: it may rewrite a remote.
