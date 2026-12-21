@@ -22,6 +22,6 @@ lockfile = true
 # Every mise run, `mise exec` in the Justfile and scripts included, installs
 # only what mise.lock and mise.runtime.lock pin: a tool missing from them fails instead of installing.
 locked = true
-lockfile_platforms = ["macos-arm64", "linux-x64"]
+lockfile_platforms = ["macos-arm64", "linux-x64", "linux-arm64"]
 # npm: tools (typescript) install through pnpm, never npm.
 npm.package_manager = "pnpm"
