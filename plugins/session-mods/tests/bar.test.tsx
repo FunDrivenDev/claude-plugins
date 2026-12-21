@@ -262,7 +262,7 @@ test('the plant-manager signal comes first, and its chip switches it through fac
     if (line === 'factory plant-manager show --json') return ok(JSON.stringify({ supervisor: state, autonomy: 'autonomous' }))
     if (line === 'factory plant-manager here' || line === 'factory plant-manager away') {
       ran.push(`${line} in ${e.init?.cwd}`)
-      state = e.argv[2]
+      state = e.argv[2] ?? state
       return ok(state)
     }
     return ok('Dark')
