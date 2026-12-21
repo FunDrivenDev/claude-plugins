@@ -78,7 +78,7 @@ describe('quotas', () => {
   })
 })
 
-test('the bar shows the running time, cache and context, and the model and effort the session starts with', async ($, on) => {
+test('the bar shows the cache and context, and the model and effort the session starts with, with no running time', async ($, on) => {
   mock.clock(on, { now: 3_725_000 })
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 50_000 } as never, rateLimits: [] } }))
   on('session.model', () => ({ value: 'opus' }))
@@ -90,7 +90,8 @@ test('the bar shows the running time, cache and context, and the model and effor
   engineHint(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
-  expect(await ui.find({ text: /running 1h02m/ })).toBeDefined()
+  expect(await ui.find({ text: /running/ })).toBeUndefined()
+  expect(await ui.find({ key: 'pick:signal' })).toBeUndefined()
   expect(await ui.find({ text: /no request yet/ })).toBeDefined()
   expect(await ui.find({ text: /50\.0k\/167k 29%/ })).toBeDefined()
   expect((await ui.find({ key: 'pick:model' }))?.props.label).toBe('Opus 5.5')
@@ -213,7 +214,7 @@ test('a factory that fails leaves the engine trigger, whatever it printed', asyn
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
   expect(JSON.stringify(await ui.find({ text: /context/ }))).toContain('"children":["120.0k/217k 55%"]')
-  expect(asked).toEqual(['factory relay show --json'])
+  expect(asked).toEqual(['factory relay show --json', 'factory plant-manager show --json'])
   await ui.unmount()
 })
 
@@ -243,6 +244,61 @@ test('the bar sits beneath the engine\'s hint line, kept as drawn', async ($, on
   engineHint(on)
   const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
   expect(await ui.find({ text: /\? for shortcuts/ })).toBeDefined()
-  expect(await ui.find({ text: /running/ })).toBeDefined()
+  expect(await ui.find({ text: /cache/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the plant-manager signal comes first, and its chip switches it through factory', async ($, on) => {
+  mock.clock(on, { now: 1_000 })
+  on('session.usage', () => ({ value: { startedAt: 0, context: {} as never, rateLimits: [] } }))
+  on('session.model', () => ({ value: 'opus' }))
+  on('env.get', () => ({ value: undefined }))
+  on('settings.read', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  let state = 'away'
+  const ran: string[] = []
+  on('process.run', (_, e) => {
+    const line = e.argv.join(' ')
+    if (line === 'factory plant-manager show --json') return ok(JSON.stringify({ supervisor: state, autonomy: 'autonomous' }))
+    if (line === 'factory plant-manager here' || line === 'factory plant-manager away') {
+      ran.push(`${line} in ${e.init?.cwd}`)
+      state = e.argv[2]
+      return ok(state)
+    }
+    return ok('Dark')
+  })
+
+  engineHint(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
+  const chip = await ui.find({ key: 'pick:signal' })
+  expect(chip?.props.label).toBe('away')
+  // First on the left, ahead of the cache countdown.
+  const row = JSON.stringify(await ui.find({ text: /cache/ }))
+  expect(row.indexOf('away')).toBeGreaterThan(-1)
+  expect(row.indexOf('away')).toBeLessThan(row.indexOf('cache'))
+
+  expect(await ui.find({ key: 'signal:here' })).toBeUndefined()
+  await ui.press({ key: 'pick:signal' })
+  await ui.press({ key: 'signal:here' })
+  expect((await ui.find({ key: 'pick:signal' }))?.props.label).toBe('here')
+  expect(await ui.find({ key: 'signal:away' })).toBeUndefined()
+  expect(ran).toEqual(['factory plant-manager here in /repo'])
+  await ui.unmount()
+})
+
+test('without factory, or with a factory that fails, the bar shows no signal', async ($, on) => {
+  mock.clock(on, { now: 1_000 })
+  on('session.usage', () => ({ value: { startedAt: 0, context: {} as never, rateLimits: [] } }))
+  on('session.model', () => ({ value: 'opus' }))
+  on('env.get', () => ({ value: undefined }))
+  on('settings.read', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('process.run', (_, e) => (e.argv[0] === 'factory' ? ok('{"supervisor":"away"}', 'factory: no log', 1) : ok('Dark')))
+
+  engineHint(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
+  expect(await ui.find({ key: 'pick:signal' })).toBeUndefined()
   await ui.unmount()
 })

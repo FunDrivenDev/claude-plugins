@@ -1,10 +1,10 @@
 # Bar
 
-A one-row bar beneath Claude Code's prompt: how long the session has run, when the prompt cache expires, how full the context is, the 5-hour and 7-day quotas, and the model and effort, each switchable with a click. [Back to the README](../README.md)
+A one-row bar beneath Claude Code's prompt: the plant-manager's factory signal, when the prompt cache expires, how full the context is, the 5-hour and 7-day quotas, and the model and effort; the signal, the model and the effort each switch with a click. [Back to the README](../README.md)
 
 ## Items
 
-- **Running time**: since the session started.
+- **Signal**: first on the left, the plant-manager's global signal as factory records it, `here` in green or `away` in peach; a click opens a picker that sets it with `factory plant-manager here|away`. While it reads away, factory refuses the sessions' AskUserQuestion calls, so a stale away shows here at a glance.
 - **Cache countdown**: the time left before the prompt cache expires, counted from the last request.
 - **Context**: the tokens in use against factory's handover trigger, its suggested handover point in brackets (`123.4k/400k (300k) 30%`): green below the suggested point, yellow to halfway from it to the trigger, then orange, and red with `⚠ handing over` once the trigger is reached. Without factory, against the auto-compact trigger, green to half of it, then yellow, orange and red, and `⚠ compacting` once reached.
 - **Quotas**: the 5-hour and 7-day usage, coloured by where the current pace lands at the reset; a click unfolds the details.
@@ -14,6 +14,9 @@ A one-row bar beneath Claude Code's prompt: how long the session has run, when t
 The bar sits beneath the engine's own hint line, which stays in place.
 
 ## Configuration
+
+The signal reads `factory plant-manager show --json` in the session's folder when the session starts and every 30 seconds after, each run given 3 seconds, and again right after a pick. Where factory is missing (the same lookup as the context counter's), fails or gives no signal, the bar hides it.
+
 
 The `cacheTtl` option (`1h` or `5m`, `1h` by default) sets the prompt-cache lifetime the countdown starts from; a model switch reports the real one.
 

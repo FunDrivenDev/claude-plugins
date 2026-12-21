@@ -1,4 +1,4 @@
-import type { Quota, Ttl } from '../types'
+import type { Quota, Signal, Ttl } from '../types'
 
 /** The colour an action without its own takes under the pointer: Catppuccin Frappé blue. */
 export const ACTION = '#8caaee'
@@ -27,6 +27,24 @@ export const modelColor = (id: string | null): string => {
 }
 
 export const effortColor = (level: string | null): string => EFFORTS.find(e => e.level === level)?.color ?? '#a5adce'
+
+/** The plant-manager's signal, each state in its Catppuccin Frappé colour: here green, away peach. */
+export const SIGNALS = [
+  { state: 'here', color: '#a6d189' },
+  { state: 'away', color: '#ef9f76' },
+] as const satisfies readonly { state: Signal; color: string }[]
+
+export const signalColor = (signal: Signal | null): string => SIGNALS.find(s => s.state === signal)?.color ?? '#a5adce'
+
+/** `factory plant-manager show --json`'s answer → the global signal; null when it gives none. */
+export const signalOf = (stdout: string): Signal | null => {
+  try {
+    const shown = (JSON.parse(stdout) as { supervisor?: unknown }).supervisor
+    return shown === 'here' || shown === 'away' ? shown : null
+  } catch {
+    return null
+  }
+}
 
 export const effortLabel = (level: string | null): string => level ?? 'default'
 
