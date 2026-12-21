@@ -4,7 +4,7 @@
   the plugin's typed read-only roles are named instead.
 - Bash: the plugin's own agents (agent_type delegation:*) are read-only, so a command that writes (measure's
   bash_writes, the definition M2 uses) is caught, unless every write lands in a temporary folder (a `mktemp -d`
-  one, $TMPDIR, /tmp, the session's own scratchpad, or a variable set from one): the agents' throwaway
+  one, $TMPDIR, /tmp, the session's own scratchpad in its full or short form, or a variable set from one): the agents' throwaway
   reproductions. A gh write is caught even there, and so is a push, unless its remote is a temporary path or a name
   this command line's clone or remote add set to one, with nothing in the line that can send it elsewhere. The main
   session's commands (no agent_type) and other agents' are never touched.
@@ -41,7 +41,7 @@ Delegate read-only, result-only work to a typed agent: Explore (locate code), de
 delegation:reviewer (findings at file:line), delegation:researcher (web or docs), delegation:skeptic (objections to \
 a plan), claude-code-guide (Claude Code), or another plugin's read-only agent.
 Writing (edits, tests, commits) stays in this session: do it here."""
-BASH_REASON = """Bash write refused: {type} is read-only, and this command changes a file, the repo or a remote.
+BASH_REASON = """Bash write refused: {type} is read-only, and this command changes a file, the repo or a remote: it read {part} as the write.
 Run a throwaway reproduction in a fresh folder: d=$(mktemp -d) && cd "$d" && ..., removed before you report.
 Anything else goes into your report (under Repro or Verify) for the main session to run."""
 # A temporary folder: /tmp, macOS's per-user /var/folders, $TMPDIR, the session's scratchpad; `mktemp -d` is rewritten
@@ -49,6 +49,7 @@ Anything else goes into your report (under Repro or Verify) for the main session
 TEMP_ROOT = re.compile(r"^(?:/private)?/(?:tmp|var/folders)(?:/|$)")
 # mktemp's arguments may hold quotes and variables, never a command of their own.
 MKTEMP = re.compile(r"\$\(\s*mktemp\b(?:[^()`$]|\$(?!\())*\)|`\s*mktemp\b(?:[^()`$]|\$(?!\())*`")
+SHORT_SCRATCHPAD = re.compile(r"/claude-\d+/s/\d+/scratchpad(?:/|$)")
 FRESH = "/tmp/mktemp"  # what `mktemp -d` reads as: a folder just made, empty, in no repo
 PWD = re.compile(r"\$\(\s*pwd(?:\s+-[LP])?\s*\)|`\s*pwd(?:\s+-[LP])?\s*`")
 VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
@@ -242,9 +243,10 @@ def temp_path(path, session=None):
     inside = bool(TEMP_ROOT.match(path)) or bool(tmpdir and (path == tmpdir or path.startswith(tmpdir + "/")))
     if session and not inside:
         # Claude Code's scratchpad, <its temp folder>/claude-<uid>/<project>/<session id>/scratchpad, the temp folder
-        # being CLAUDE_CODE_TMPDIR, else TMPDIR or /tmp: the session ID keeps every other session's out.
+        # being CLAUDE_CODE_TMPDIR, else TMPDIR or /tmp: the session ID keeps every other session's out. Its short
+        # form, claude-<uid>/s/<number>/scratchpad, names no session: any scratchpad of that form counts.
         roots = {os.environ.get("CLAUDE_CODE_TMPDIR", "").rstrip("/"), tmpdir, "/tmp", "/private/tmp"} - {""}
-        tail = rf"/claude-{os.getuid()}/[^/]+/{re.escape(session)}/scratchpad(?:/|$)"
+        tail = rf"/claude-{os.getuid()}/(?:[^/]+/{re.escape(session)}|s/\d+)/scratchpad(?:/|$)"
         inside = any(re.match(re.escape(r) + tail, path) for r in roots)
     return inside and ".." not in path.split("/")
 
@@ -410,6 +412,10 @@ class Shell:
         dest = next((a for a in words[1:] if not a.startswith("-")), "")
         cdpath = "CDPATH" in os.environ or any("CDPATH" in w for w in words)
         to = None if cdpath and not dest.startswith("/") else self.resolve(dest)
+        if to and SHORT_SCRATCHPAD.search(to) and not os.path.isdir(to):
+            # The short form names no session: a made-up one is no folder, so the cd fails and leaves the line where
+            # it was, which may be a real one.
+            to = None
         if not lasting:  # a subshell's cd: what follows in it runs there
             self.alts.add(to)
             return
@@ -541,14 +547,17 @@ def option(args, names):
 
 
 def bash_writes_outside_temp(command, cwd, session=None):
-    """Whether a command writes, per measure's bash_writes, somewhere other than a temporary folder."""
+    """The part of a command read as a write, per measure's bash_writes, somewhere other than a temporary folder (a
+    path, or the step that could not be read), else None."""
     if not measure.bash_writes(command):
-        return False
+        return None
     sh = Shell(cwd, session)
     first = [
         next((t for t in seg if t not in PREFIXES and not ASSIGN.match(t) and not t.startswith("-")), "")
         for seg, _, _ in segments(command)
     ]
+    # Read on the whole line, heredoc bodies included: a <<X in quotes or a comment starts no heredoc, so text taken
+    # for a body may be commands that run.
     sh.split = bool(OPAQUE.search(command)) or any(w in OPAQUE_WORDS for w in first)
     # A command substitution (beyond mktemp and pwd) runs out of sight: it may rewrite a remote.
     sh.tainted = bool(
@@ -569,18 +578,18 @@ def bash_writes_outside_temp(command, cwd, session=None):
         if words[:1] == ["git"]:
             pushed = sh.git_push_is_temp(words, seg)
             if pushed is False:
-                return True
+                return " ".join(words)
             if pushed:
                 continue
         out = targets(seg, measure.bash_writes)
         if out is None:
-            return True
+            return " ".join(words) or " ".join(seg)
         for t in out:
             where = sh.resolve(t)
             if not where:
-                return True
+                return t
             sh.wrote(where)
-    return False
+    return None
 
 
 def log(decision, agent_type, skill, tool):
@@ -616,15 +625,18 @@ def main():
         if measure is None or not agent_type.startswith("delegation:"):
             return 0
         try:
-            if not bash_writes_outside_temp(
+            part = bash_writes_outside_temp(
                 str((payload.get("tool_input") or {}).get("command") or ""),
                 payload.get("cwd"),
                 str(payload.get("session_id") or "") or None,
-            ):
-                return 0
+            )
         except Exception:  # noqa: BLE001 - an unreadable command never blocks by mistake
             return 0
-        reason = BASH_REASON.format(type=agent_type)
+        if part is None:
+            return 0
+        part = part if len(part) <= 120 else part[:117] + "..."
+        part = part or '""'
+        reason = BASH_REASON.format(type=agent_type, part=json.dumps(part))
     else:
         return 0
     if m == "block":

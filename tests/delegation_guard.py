@@ -312,6 +312,36 @@ class BashGuard(Hook):
             self.assertTrue(self.denied(out), c)
             self.assertIn("mktemp -d", out["hookSpecificOutput"]["permissionDecisionReason"])
 
+    def test_block_names_the_part_read_as_a_write(self):
+        for c, part in (
+            ("echo x > notes.md", '"notes.md"'),
+            ("git -C /work/repo push origin main", '"git -C /work/repo push origin main"'),
+            ("ls && rm -rf build", '"build"'),
+        ):
+            out = self.run_bash(c, CLAUDE_PLUGIN_OPTION_GUARD_MODE="block")
+            self.assertIn(f"it read {part} as the write", out["hookSpecificOutput"]["permissionDecisionReason"], c)
+
+    def test_an_empty_target_is_still_a_write(self):
+        for c in ('rm -rf "" build', "touch '' notes.md", "cp a ''"):
+            self.assertTrue(self.blocks(c), c)
+
+    def test_a_tab_indented_heredoc_end_hides_no_command(self):
+        c = 'd=$(mktemp -d)\ncat <<-EOF > "$d/a"\n\tx\n\tEOF\ncd() { builtin cd /work/repo; }\nEOF\ncd "$d" && rm -rf src'
+        self.assertTrue(self.blocks(c))
+
+    def test_a_plain_heredoc_ignores_a_tab_indented_end(self):
+        self.assertTrue(self.blocks("cat <<EOF > /tmp/a\nx\n\tEOF\ncd /tmp\nEOF\nrm -rf src"))
+
+    def test_a_cd_into_a_missing_short_scratchpad_may_fail(self):
+        for sub in ("", "/sub"):
+            self.assertTrue(
+                self.blocks(f"cd /Users/me/Code/claude/claude-{os.getuid()}/s/999/scratchpad{sub}; rm -rf src")
+            )
+
+    def test_a_heredoc_start_in_quotes_hides_no_function(self):
+        c = 'd=$(mktemp -d)\necho "<<X"\ncd() { builtin cd /work/repo; }\nX\ncd "$d" && rm -rf src'
+        self.assertTrue(self.blocks(c))
+
     def test_block_lets_reads_through(self):
         for c in ("git status && git log -3", "grep -rn foo . 2>/dev/null | head", "cat a > /dev/null", "ls -la"):
             self.assertFalse(self.blocks(c), c)
@@ -372,6 +402,25 @@ class BashGuard(Hook):
             f'mkdir -p "{s}/repro" && cd "{s}/repro" && git init -q && touch f && git add f',
         ):
             self.assertFalse(self.blocks(c), c)
+
+    def test_the_short_form_of_a_scratchpad_is_a_temporary_folder(self):
+        # claude-<uid>/s/<number>/scratchpad, the form Claude Code gives when the long one would not fit: it names no
+        # session, so any scratchpad of that form counts.
+        s = f"/Users/me/Code/claude/claude-{os.getuid()}/s/214082642377/scratchpad"
+        for c in (f"S={s}; mkdir -p $S/x && echo a > $S/x/f", f"echo x > {s}/notes.md"):
+            self.assertFalse(self.blocks(c), c)
+        for c in (
+            f"echo x > /Users/me/Code/claude/claude-{os.getuid() + 1}/s/214082642377/scratchpad/f",
+            f"echo x > /Users/me/Code/claude/claude-{os.getuid()}/s/214082642377/notes.md",
+            f"echo x > /Users/me/Code/claude/claude-{os.getuid()}/s/abc/scratchpad/f",
+        ):
+            self.assertTrue(self.blocks(c), c)
+
+    def test_a_function_anywhere_in_the_line_hides_what_it_sets(self):
+        # Even in what reads as a heredoc's body: a <<X in quotes or a comment starts none, so that text may run.
+        script = "setup() { D=$R/$1; mkdir -p $D/log; }"
+        self.assertTrue(self.blocks(f"d=$(mktemp -d) && cd \"$d\" && cat > run.sh <<'EOF'\n{script}\nEOF"))
+        self.assertTrue(self.blocks('d=$(mktemp -d) && cd "$d" && run(){ echo a > out.txt; } && run'))
 
     def test_another_sessions_scratchpad_or_a_way_out_of_it_is_no_temporary_folder(self):
         s = self.scratchpad()
