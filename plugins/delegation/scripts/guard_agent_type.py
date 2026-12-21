@@ -272,7 +272,7 @@ def segments(command):
     /tmp/mktemp (a plain `mktemp`, /tmp/mktemp-file) and `pwd` reads $PWD, which bash_writes_outside_temp expands.
     Each comes with whether it runs in the shell itself, so that a variable it sets lasts (not in a pipeline, a
     subshell or the background), and the separator before it."""
-    bare = measure.HEREDOC.sub(lambda m: m.group(4) + "\n", command)
+    bare = measure.HEREDOC.sub(lambda m: m.group(3) + "\n", command)
     bare = MKTEMP.sub(lambda m: FRESH if re.search(r"\s-\w*d|--directory", m.group(0)) else FRESH + "-file", bare)
     bare = PWD.sub("$PWD", bare)
     # A `$` in single quotes or escaped names no variable: hide it from bash_writes_outside_temp's expansion.
