@@ -32,7 +32,7 @@ It gathers the session's handover, its topic's live state, and its issue, pull r
 
 ## The bar
 
-How long the session has run, when the prompt cache expires, how full the context is, the 5-hour and 7-day quotas, and the model and effort, each switchable with a click. It sits beneath the engine's own hint line, which stays in place. See [Bar](docs/bar.md).
+The plant-manager's factory signal first on the left, when the prompt cache expires, how full the context is, the 5-hour and 7-day quotas, and the model and effort; the signal, the model and the effort each switch with a click. It sits beneath the engine's own hint line, which stays in place. See [Bar](docs/bar.md).
 
 ## Configuration
 

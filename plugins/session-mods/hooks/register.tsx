@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Hook, Register, RenderElement, ToolCallInput, ToolCallResult, UiCopyArgs } from 'claude-code'
 
-import type { Agent, Config, Doc, Entry, Handover, HandoverFile, Info, Picker, Prompt, Quota, Repo, RepoChanges, Situation, Step, Tab, TrackedIssue, TrackedPr, Ttl } from '../types'
+import type { Agent, Config, Doc, Entry, Handover, HandoverFile, Info, Picker, Prompt, Quota, Repo, RepoChanges, Signal, Situation, Step, Tab, TrackedIssue, TrackedPr, Ttl } from '../types'
 
 import { duration, HERDR_BUNDLE, herdrScheme, prettyModel, recolor, type Scheme } from './appearance'
-import { ACTION, barRuns, cacheColor, contextOf, effortColor, effortLabel, EFFORTS, minutesLeft, modelColor, modelId, MODELS, quotaOf, relayLimitOf, RESERVE, span, TONE, ttlMs, whole, WINDOW, type Limit } from './bar'
+import { ACTION, barRuns, cacheColor, contextOf, effortColor, effortLabel, EFFORTS, minutesLeft, modelColor, modelId, MODELS, quotaOf, relayLimitOf, RESERVE, signalColor, signalOf, SIGNALS, span, TONE, ttlMs, whole, WINDOW, type Limit } from './bar'
 import { changesOf, treeRows } from './files'
 import { HANDOVER_STATE, handoverOf } from './handover'
 import { ARTIFACTS, DOC_CONTEXT, HANDOVER_DIR, PLANS_DIR, WRITTEN_SINCE, artifactOf, type DocContext, docContextOf, docGroups, docOf, docPaths, tilde, writtenSpots } from './documents'
@@ -64,6 +64,7 @@ const info = atom({ plugin: 'session-mods', key: 'info' } as const, {
 } as Info)
 const picking = atom({ plugin: 'session-mods', key: 'picking' } as const, null as Picker)
 const quotasOpen = atom({ plugin: 'session-mods', key: 'quotasOpen' } as const, false)
+const signal = atom({ plugin: 'session-mods', key: 'signal' } as const, null as Signal | null)
 /** How long the bar waits for `factory relay show`, so a stalled factory costs it one fallback read. */
 const RELAY_TIMEOUT_MS = 3000
 /** Looks factory up on the PATH without running it. */
@@ -113,7 +114,46 @@ type StepArgs = Parameters<Hook<'turn.step'>>
 
 /** The bar's tick and what its context counter counts against, shared by its session start and its drawing. */
 let barTicker: { cancel: () => void } | null = null
+/** The session's folder, where the bar runs factory. */
+let barCwd = '/'
 let limit: Limit = { limit: WINDOW - RESERVE, suggest: null, source: 'compact' }
+/** The reads of the signal started, so a slow one resolving late never overwrites a newer one or a pick. */
+let signalReads = 0
+/** The picks still being written, so a read started meanwhile never shows the old signal over a pick. */
+let signalSets = 0
+/**
+ * The plant-manager's global signal, as factory gives it
+ * (`factory plant-manager show`); null without factory, or when it fails, and
+ * the bar then hides it.
+ */
+const refreshSignal = async ($: EngineInterface, cwd: string): Promise<void> => {
+  const read = ++signalReads
+  const shown = (await hasFactory)
+    ? await $.process.run(['factory', 'plant-manager', 'show', '--json'], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
+    : null
+  const next = shown && shown.exitCode === 0 ? signalOf(shown.stdout) : null
+  if (read !== signalReads || signalSets !== 0) return
+  await update($, signal, () => next)
+  if (next === null) await update($, picking, cur => (cur === 'signal' ? null : cur))
+}
+
+/**
+ * Sets the plant-manager's global signal through factory, shown at once, then
+ * read back; a refused or failed switch says so in a toast.
+ */
+const setSignal = async ($: EngineInterface, cwd: string, to: Signal): Promise<void> => {
+  ++signalReads
+  signalSets++
+  try {
+    await update($, signal, () => to)
+    const set = await $.process.run(['factory', 'plant-manager', to], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
+    if (set?.exitCode !== 0) $.ui.toast(`factory plant-manager ${to} failed: the bar shows the signal factory reads back.`)
+  } finally {
+    signalSets--
+  }
+  await refreshSignal($, cwd)
+}
+
 /** The reads of `limit` started, so a slow one resolving late never overwrites a newer one. */
 let limitReads = 0
 const refreshLimit = ($: EngineInterface, cwd: string): Promise<void> => {
@@ -130,15 +170,20 @@ export async function startBar($: StartArgs[0], e: StartArgs[1]): Promise<void> 
   let ticks = 0
   barTicker = $.clock.every(1000, () => {
     ticks++
-    if (ticks % 30 === 0) void refreshLimit($, e.cwd)
+    if (ticks % 30 === 0) {
+      void refreshLimit($, e.cwd)
+      void refreshSignal($, e.cwd)
+    }
     $.ui.invalidate('ui.render')
   })
   hasFactory = $.process
     .run(FACTORY_LOOKUP, { timeoutMs: RELAY_TIMEOUT_MS })
     .then(r => r.exitCode === 0)
     .catch(() => false)
+  barCwd = e.cwd
   // Not awaited: the session's start never waits on factory.
   void refreshLimit($, e.cwd)
+  void refreshSignal($, e.cwd)
   await seedModel($)
 }
 
@@ -2022,12 +2067,13 @@ export const register: Register = (on, options) => {
     on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
       const { Box, Text, Button } = $.ui.resolve(e)
       const hint = await next(e)
-      const [now, i, picker, isQuotasOpen, usage] = await Promise.all([
+      const [now, i, picker, isQuotasOpen, usage, shownSignal] = await Promise.all([
         $.clock.now(),
         read($, info),
         read($, picking),
         read($, quotasOpen),
         $.session.usage(),
+        read($, signal),
       ])
 
       const ttl = i.ttl ?? defaultTtl
@@ -2065,6 +2111,10 @@ export const register: Register = (on, options) => {
         await update($, info, cur => ({ ...cur, effort: level }))
         await $.command.run({ command: 'effort', args: level })
       }
+      const pickSignal = async (to: Signal) => {
+        await update($, picking, () => null)
+        await setSignal($, barCwd, to)
+      }
       const toggleQuotas = () => update($, quotasOpen, cur => !cur)
 
       const options =
@@ -2072,7 +2122,9 @@ export const register: Register = (on, options) => {
           ? MODELS.map(m => chip(`model:${m.id}`, prettyModel(m.id), m.color, () => pickModel(m.id), i.model !== null && modelColor(i.model) === m.color ? '●' : '○'))
           : picker === 'effort'
             ? EFFORTS.map(l => chip(`effort:${l.level}`, effortLabel(l.level), l.color, () => pickEffort(l.level), i.effort === l.level ? '●' : '○'))
-            : null
+            : picker === 'signal'
+              ? SIGNALS.map(s => chip(`signal:${s.state}`, s.state, s.color, () => pickSignal(s.state), shownSignal === s.state ? '●' : '○'))
+              : null
 
       const quotaBar = (q: Quota, width: number) => (
         <Box key={`quota:${q.label}`} flexDirection="column" width={width}>
@@ -2101,10 +2153,7 @@ export const register: Register = (on, options) => {
           {hint}
           <Box flexDirection="row" flexWrap="wrap" columnGap={3} justifyContent="space-between">
             <Box flexDirection="row" columnGap={3} flexShrink={0}>
-              <Text>
-                ⌛ <Text dimColor>running </Text>
-                {duration(now - usage.startedAt)}
-              </Text>
+              {shownSignal !== null && chip('pick:signal', shownSignal, signalColor(shownSignal), () => toggle('signal'), picker === 'signal' ? '●' : '○')}
               <Text>
                 ⏳ <Text dimColor>cache </Text>
                 <Text color={cache.color}>{cache.text}</Text>
@@ -2134,7 +2183,7 @@ export const register: Register = (on, options) => {
             </Box>
           </Box>
           {options && (
-            <Box flexDirection="row" flexWrap="wrap" columnGap={2} justifyContent="flex-end">
+            <Box flexDirection="row" flexWrap="wrap" columnGap={2} justifyContent={picker === 'signal' ? 'flex-start' : 'flex-end'}>
               {options}
             </Box>
           )}

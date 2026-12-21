@@ -175,7 +175,10 @@ export type Info = {
   ttl: Ttl | null
 }
 
-export type Picker = 'model' | 'effort' | null
+export type Picker = 'model' | 'effort' | 'signal' | null
+
+/** The plant-manager's global signal, as `factory plant-manager show` gives it. */
+export type Signal = 'here' | 'away'
 
 export type Quota = {
   label: string
@@ -190,7 +193,7 @@ export type Quota = {
 
 declare module 'claude-code' {
   interface PluginState {
-    /** The pane's keys, then the bar's (`info`, `picking`, `quotasOpen`): one plugin, no key shared. */
+    /** The pane's keys, then the bar's (`info`, `picking`, `quotasOpen`, `signal`): one plugin, no key shared. */
     'session-mods': {
       agents: Agent[]
       steps: Step[]
@@ -216,6 +219,8 @@ declare module 'claude-code' {
       info: Info
       picking: Picker
       quotasOpen: boolean
+      /** The plant-manager's global signal; null while factory is missing or gives none, and the bar hides it. */
+      signal: Signal | null
     }
   }
 }

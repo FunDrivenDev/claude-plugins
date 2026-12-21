@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock, test, type TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { barRuns, cacheColor, contextOf, effortColor, kfmt, minutesLeft, modelColor, modelId, quotaOf, span } from '../hooks/bar'
@@ -78,7 +78,7 @@ describe('quotas', () => {
   })
 })
 
-test('the bar shows the running time, cache and context, and the model and effort the session starts with', async ($, on) => {
+test('the bar shows the cache and context, and the model and effort the session starts with, with no running time', async ($, on) => {
   mock.clock(on, { now: 3_725_000 })
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 50_000 } as never, rateLimits: [] } }))
   on('session.model', () => ({ value: 'opus' }))
@@ -90,7 +90,8 @@ test('the bar shows the running time, cache and context, and the model and effor
   engineHint(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
-  expect(await ui.find({ text: /running 1h02m/ })).toBeDefined()
+  expect(await ui.find({ text: /running/ })).toBeUndefined()
+  expect(await ui.find({ key: 'pick:signal' })).toBeUndefined()
   expect(await ui.find({ text: /no request yet/ })).toBeDefined()
   expect(await ui.find({ text: /50\.0k\/167k 29%/ })).toBeDefined()
   expect((await ui.find({ key: 'pick:model' }))?.props.label).toBe('Opus 5.5')
@@ -213,7 +214,7 @@ test('a factory that fails leaves the engine trigger, whatever it printed', asyn
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
   expect(JSON.stringify(await ui.find({ text: /context/ }))).toContain('"children":["120.0k/217k 55%"]')
-  expect(asked).toEqual(['factory relay show --json'])
+  expect(asked).toEqual(['factory relay show --json', 'factory plant-manager show --json'])
   await ui.unmount()
 })
 
@@ -243,6 +244,157 @@ test('the bar sits beneath the engine\'s hint line, kept as drawn', async ($, on
   engineHint(on)
   const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
   expect(await ui.find({ text: /\? for shortcuts/ })).toBeDefined()
-  expect(await ui.find({ text: /running/ })).toBeDefined()
+  expect(await ui.find({ text: /cache/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the plant-manager signal comes first, and its chip switches it through factory', async ($, on) => {
+  mock.clock(on, { now: 1_000 })
+  on('session.usage', () => ({ value: { startedAt: 0, context: {} as never, rateLimits: [] } }))
+  on('session.model', () => ({ value: 'opus' }))
+  on('env.get', () => ({ value: undefined }))
+  on('settings.read', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  let state = 'away'
+  const ran: string[] = []
+  on('process.run', (_, e) => {
+    const line = e.argv.join(' ')
+    if (line === 'factory plant-manager show --json') return ok(JSON.stringify({ supervisor: state, autonomy: 'autonomous' }))
+    if (line === 'factory plant-manager here' || line === 'factory plant-manager away') {
+      ran.push(`${line} in ${e.init?.cwd}`)
+      state = e.argv[2] ?? state
+      return ok(state)
+    }
+    return ok('Dark')
+  })
+
+  engineHint(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
+  const chip = await ui.find({ key: 'pick:signal' })
+  expect(chip?.props.label).toBe('away')
+  // First on the left, ahead of the cache countdown.
+  const row = JSON.stringify(await ui.find({ text: /cache/ }))
+  expect(row.indexOf('away')).toBeGreaterThan(-1)
+  expect(row.indexOf('away')).toBeLessThan(row.indexOf('cache'))
+
+  expect(await ui.find({ key: 'signal:here' })).toBeUndefined()
+  await ui.press({ key: 'pick:signal' })
+  await ui.press({ key: 'signal:here' })
+  expect((await ui.find({ key: 'pick:signal' }))?.props.label).toBe('here')
+  expect(await ui.find({ key: 'signal:away' })).toBeUndefined()
+  expect(ran).toEqual(['factory plant-manager here in /repo'])
+  await ui.unmount()
+})
+
+test('without factory, or with a factory that fails, the bar shows no signal', async ($, on) => {
+  mock.clock(on, { now: 1_000 })
+  on('session.usage', () => ({ value: { startedAt: 0, context: {} as never, rateLimits: [] } }))
+  on('session.model', () => ({ value: 'opus' }))
+  on('env.get', () => ({ value: undefined }))
+  on('settings.read', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('process.run', (_, e) => (e.argv[0] === 'factory' ? ok('{"supervisor":"away"}', 'factory: no log', 1) : ok('Dark')))
+
+  engineHint(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
+  expect(await ui.find({ key: 'pick:signal' })).toBeUndefined()
+  await ui.unmount()
+})
+
+/** A bar whose factory answers the signal from `shows`, one answer a read (the last one kept), and records the switches it is asked. */
+const signalBar = async ($: Parameters<TestBody>[0], on: On, shows: (() => string | Promise<string>)[], setExit = 0, setting: Promise<unknown> = Promise.resolve()) => {
+  const clock = mock.clock(on, { now: 1_000 })
+  on('session.usage', () => ({ value: { startedAt: 0, context: {} as never, rateLimits: [] } }))
+  on('session.model', () => ({ value: 'opus' }))
+  on('env.get', () => ({ value: undefined }))
+  on('settings.read', () => ({ value: {} }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  const ran: string[] = []
+  on('process.run', async (_, e) => {
+    const line = e.argv.join(' ')
+    if (line === 'factory plant-manager show --json') {
+      const answer = shows.length > 1 ? shows.shift()! : shows[0]!
+      return ok(JSON.stringify({ supervisor: await answer() }))
+    }
+    if (line.startsWith('factory plant-manager ')) {
+      ran.push(line)
+      await setting
+      return ok('', setExit === 0 ? '' : 'factory: refused', setExit)
+    }
+    return ok('Dark')
+  })
+  engineHint(on)
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...BAR, surface: 'terminal' })
+  const label = async () => (await ui.find({ key: 'pick:signal' }))?.props.label
+  return { clock, ui, ran, toasts, label }
+}
+
+test('the 30 s tick reads the signal again', async ($, on) => {
+  const { clock, ui, label } = await signalBar($, on, [() => 'away', () => 'here'])
+  expect(await label()).toBe('away')
+  await clock.advance(30_000)
+  expect(await label()).toBe('here')
+  await ui.unmount()
+})
+
+test('a pick is read back from factory, and a refused switch says so', async ($, on) => {
+  const { ui, ran, toasts, label } = await signalBar($, on, [() => 'away'], 1)
+  await ui.press({ key: 'pick:signal' })
+  await ui.press({ key: 'signal:here' })
+  expect(ran).toEqual(['factory plant-manager here'])
+  expect(await label()).toBe('away')
+  expect(toasts).toEqual(['factory plant-manager here failed: the bar shows the signal factory reads back.'])
+  await ui.unmount()
+})
+
+test('a slow read that resolves after a pick never shows the old signal over it', async ($, on) => {
+  let release: (s: string) => void = () => undefined
+  const slow = new Promise<string>(resolve => (release = resolve))
+  const { clock, ui, label } = await signalBar($, on, [() => 'away', () => slow, () => 'here'])
+  await clock.advance(30_000)
+  await ui.press({ key: 'pick:signal' })
+  await ui.press({ key: 'signal:here' })
+  expect(await label()).toBe('here')
+  release('away')
+  await slow
+  await clock.advance(1_000)
+  expect(await label()).toBe('here')
+  await ui.unmount()
+})
+
+test('the signal picker closes when the signal can no longer be read', async ($, on) => {
+  const { clock, ui, label } = await signalBar($, on, [() => 'away', () => 'garbled', () => 'here'])
+  await ui.press({ key: 'pick:signal' })
+  expect(await ui.find({ key: 'signal:here' })).toBeDefined()
+  await clock.advance(30_000)
+  expect(await label()).toBeUndefined()
+  expect(await ui.find({ key: 'signal:here' })).toBeUndefined()
+  await clock.advance(30_000)
+  expect(await label()).toBe('here')
+  expect(await ui.find({ key: 'signal:here' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a tick read during a pick\'s write never shows the old signal over it', async ($, on) => {
+  let written: () => void = () => undefined
+  const setting = new Promise<void>(resolve => (written = resolve))
+  let state = 'away'
+  const { clock, ui, label } = await signalBar($, on, [() => state], 0, setting)
+  await ui.press({ key: 'pick:signal' })
+  const picked = ui.press({ key: 'signal:here' })
+  await clock.advance(30_000)
+  expect(await label()).toBe('here')
+  state = 'here'
+  written()
+  await picked
+  expect(await label()).toBe('here')
   await ui.unmount()
 })
