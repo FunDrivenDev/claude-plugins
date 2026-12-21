@@ -49,7 +49,7 @@ Anything else goes into your report (under Repro or Verify) for the main session
 TEMP_ROOT = re.compile(r"^(?:/private)?/(?:tmp|var/folders)(?:/|$)")
 # mktemp's arguments may hold quotes and variables, never a command of their own.
 MKTEMP = re.compile(r"\$\(\s*mktemp\b(?:[^()`$]|\$(?!\())*\)|`\s*mktemp\b(?:[^()`$]|\$(?!\())*`")
-SHORT_SCRATCHPAD = re.compile(r"/claude-\d+/s/\d+/scratchpad$")
+SHORT_SCRATCHPAD = re.compile(r"/claude-\d+/s/\d+/scratchpad(?:/|$)")
 FRESH = "/tmp/mktemp"  # what `mktemp -d` reads as: a folder just made, empty, in no repo
 PWD = re.compile(r"\$\(\s*pwd(?:\s+-[LP])?\s*\)|`\s*pwd(?:\s+-[LP])?\s*`")
 VAR = re.compile(r"\$(?:\{(\w+)\}|(\w+))")
@@ -556,11 +556,9 @@ def bash_writes_outside_temp(command, cwd, session=None):
         next((t for t in seg if t not in PREFIXES and not ASSIGN.match(t) and not t.startswith("-")), "")
         for seg, _, _ in segments(command)
     ]
-    # A heredoc's body is text for the command that reads it (a script `cat` writes): a function it defines or an
-    # IFS it sets changes nothing in this shell, and segments() reads no command in it either.
-    sh.split = bool(OPAQUE.search(measure.HEREDOC.sub(lambda m: m.group(4) + "\n", command))) or any(
-        w in OPAQUE_WORDS for w in first
-    )
+    # Read on the whole line, heredoc bodies included: a <<X in quotes or a comment starts no heredoc, so text taken
+    # for a body may be commands that run.
+    sh.split = bool(OPAQUE.search(command)) or any(w in OPAQUE_WORDS for w in first)
     # A command substitution (beyond mktemp and pwd) runs out of sight: it may rewrite a remote.
     sh.tainted = bool(
         REDIRECTS_PUSH.search(command) or re.search(r"\$\(|`|[<>]\(", PWD.sub("", MKTEMP.sub("", command)))

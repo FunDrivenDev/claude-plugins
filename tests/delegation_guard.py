@@ -333,7 +333,14 @@ class BashGuard(Hook):
         self.assertTrue(self.blocks("cat <<EOF > /tmp/a\nx\n\tEOF\ncd /tmp\nEOF\nrm -rf src"))
 
     def test_a_cd_into_a_missing_short_scratchpad_may_fail(self):
-        self.assertTrue(self.blocks(f"cd /Users/me/Code/claude/claude-{os.getuid()}/s/999/scratchpad; rm -rf src"))
+        for sub in ("", "/sub"):
+            self.assertTrue(
+                self.blocks(f"cd /Users/me/Code/claude/claude-{os.getuid()}/s/999/scratchpad{sub}; rm -rf src")
+            )
+
+    def test_a_heredoc_start_in_quotes_hides_no_function(self):
+        c = 'd=$(mktemp -d)\necho "<<X"\ncd() { builtin cd /work/repo; }\nX\ncd "$d" && rm -rf src'
+        self.assertTrue(self.blocks(c))
 
     def test_block_lets_reads_through(self):
         for c in ("git status && git log -3", "grep -rn foo . 2>/dev/null | head", "cat a > /dev/null", "ls -la"):
@@ -409,11 +416,10 @@ class BashGuard(Hook):
         ):
             self.assertTrue(self.blocks(c), c)
 
-    def test_a_heredocs_body_changes_nothing_in_the_shell(self):
-        # A script written through a heredoc may define a function or set IFS: the folder mktemp made is still known.
-        script = "setup() { D=$R/$1; mkdir -p $D/log; }\nIFS=: read -r a b\necho a >> $log"
-        self.assertFalse(self.blocks(f"d=$(mktemp -d) && cd \"$d\" && cat > run.sh <<'EOF'\n{script}\nEOF"))
-        # The same function in the command line itself still hides what the line sets.
+    def test_a_function_anywhere_in_the_line_hides_what_it_sets(self):
+        # Even in what reads as a heredoc's body: a <<X in quotes or a comment starts none, so that text may run.
+        script = "setup() { D=$R/$1; mkdir -p $D/log; }"
+        self.assertTrue(self.blocks(f"d=$(mktemp -d) && cd \"$d\" && cat > run.sh <<'EOF'\n{script}\nEOF"))
         self.assertTrue(self.blocks('d=$(mktemp -d) && cd "$d" && run(){ echo a > out.txt; } && run'))
 
     def test_another_sessions_scratchpad_or_a_way_out_of_it_is_no_temporary_folder(self):
