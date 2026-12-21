@@ -79,6 +79,20 @@ expect fail no-lock 'rm mise.lock'
 expect fail no-runtime-lock 'rm mise.runtime.lock'
 expect fail tool-not-locked 'sed -i.bak "/tools.hk/,/^$/d" mise.lock'
 expect fail init-unlocked 'printf "init:\n    mise install\n" >Justfile'
+# A copy of the check under scripts/ names the command in its own message:
+# the breach is still reported, by name rather than by a crash.
+dir="$tmp/init-unlocked-beside-copy"
+good "$dir"
+printf 'init:\n    mise install\n' >"$dir/Justfile"
+mkdir "$dir/scripts"
+cp "$check" "$dir/scripts/check-mise.sh"
+out=$("$check" "$dir" 2>&1 || true)
+if grep -q 'runs mise install --locked: init does' <<<"$out"; then
+    echo "ok   init-unlocked-beside-copy"
+else
+    echo "FAIL init-unlocked-beside-copy: the locked-install breach is not reported"
+    failed=1
+fi
 expect pass no-justfile 'rm Justfile'
 expect fail ci-no-mise-version 'sed -i.bak "/version: 2026/d" .github/workflows/ci.yml'
 expect fail ci-mise-too-old 'sed -i.bak "s/2026.11.9/2026.10.3/" .github/workflows/ci.yml'

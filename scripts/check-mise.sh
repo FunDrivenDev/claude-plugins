@@ -160,7 +160,10 @@ fi
 shopt -s nullglob
 for jf in Justfile justfile .justfile; do
     [[ -f $jf ]] || continue
-    grep -qE '^[^#]*(^|[^[:alnum:]_-])mise install [^#]*--locked' "$jf" scripts/*.sh /dev/null ||
+    # This script's own copy names the command in its message: left out.
+    scripts=()
+    for s in scripts/*.sh; do [[ $s == scripts/check-mise.sh ]] || scripts+=("$s"); done
+    grep -qE '^[^#]*(^|[^[:alnum:]_-])mise install [^#]*--locked' "$jf" ${scripts[@]+"${scripts[@]}"} /dev/null ||
         fail "$jf: no recipe, and no script under scripts/, runs mise install --locked: init does (just.md)"
     break
 done
