@@ -14,7 +14,7 @@
     },
     {
       "name": "session-mods",
-      "description": "A calm side pane (first prompt, sub-agents with their task and full history, a checklist of the session's steps) and a bar beneath the prompt (the plant-manager's factory signal, prompt-cache countdown, context usage, quotas, and the model and effort selectors).",
+      "description": "A calm side pane (first prompt, sub-agents with their task and full history, a checklist of the session's steps) and a bar beneath the prompt (the plant-manager's factory signal, prompt-cache countdown, context usage, quotas, and the signal, model and effort selectors).",
       "source": "./plugins/session-mods",
       "category": "productivity"
     },

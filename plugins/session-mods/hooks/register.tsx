@@ -119,6 +119,8 @@ let barCwd = '/'
 let limit: Limit = { limit: WINDOW - RESERVE, suggest: null, source: 'compact' }
 /** The reads of the signal started, so a slow one resolving late never overwrites a newer one or a pick. */
 let signalReads = 0
+/** The picks still being written, so a read started meanwhile never shows the old signal over a pick. */
+let signalSets = 0
 /**
  * The plant-manager's global signal, as factory gives it
  * (`factory plant-manager show`); null without factory, or when it fails, and
@@ -130,14 +132,23 @@ const refreshSignal = async ($: EngineInterface, cwd: string): Promise<void> => 
     ? await $.process.run(['factory', 'plant-manager', 'show', '--json'], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
     : null
   const next = shown && shown.exitCode === 0 ? signalOf(shown.stdout) : null
-  if (read === signalReads) await update($, signal, () => next)
+  if (read === signalReads && signalSets === 0) await update($, signal, () => next)
 }
 
-/** Sets the plant-manager's global signal through factory, shown at once, then read back. */
+/**
+ * Sets the plant-manager's global signal through factory, shown at once, then
+ * read back; a refused or failed switch says so in a toast.
+ */
 const setSignal = async ($: EngineInterface, cwd: string, to: Signal): Promise<void> => {
   ++signalReads
-  await update($, signal, () => to)
-  await $.process.run(['factory', 'plant-manager', to], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
+  signalSets++
+  try {
+    await update($, signal, () => to)
+    const set = await $.process.run(['factory', 'plant-manager', to], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
+    if (set?.exitCode !== 0) $.ui.toast(`factory plant-manager ${to} failed: the signal is unchanged.`)
+  } finally {
+    signalSets--
+  }
   await refreshSignal($, cwd)
 }
 
@@ -2109,7 +2120,7 @@ export const register: Register = (on, options) => {
           ? MODELS.map(m => chip(`model:${m.id}`, prettyModel(m.id), m.color, () => pickModel(m.id), i.model !== null && modelColor(i.model) === m.color ? '●' : '○'))
           : picker === 'effort'
             ? EFFORTS.map(l => chip(`effort:${l.level}`, effortLabel(l.level), l.color, () => pickEffort(l.level), i.effort === l.level ? '●' : '○'))
-            : picker === 'signal'
+            : picker === 'signal' && shownSignal !== null
               ? SIGNALS.map(s => chip(`signal:${s.state}`, s.state, s.color, () => pickSignal(s.state), shownSignal === s.state ? '●' : '○'))
               : null
 
