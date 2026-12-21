@@ -21,3 +21,5 @@ run '^\.github/workflows/.*\.ya?ml$' actionlint
 run '^plugins/.*\.tsx?$' biome lint --error-on-warnings --no-errors-on-unmatched
 run '\.py$' ruff format --check --quiet
 run '\.py$' ruff check --quiet
+# The mise setup installs the same tools on every machine (fundrivenOS rules/ci/mise.md).
+if [[ -n "$(files '^(\.?mise(\.runtime)?\.(toml|lock)|\.miserc\.toml|\.mise/locks/.*|[Jj]ustfile|hk\.pkl|\.github/workflows/.*|scripts/.*\.sh)$')" ]]; then scripts/check-mise.sh; fi
