@@ -132,7 +132,9 @@ const refreshSignal = async ($: EngineInterface, cwd: string): Promise<void> => 
     ? await $.process.run(['factory', 'plant-manager', 'show', '--json'], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
     : null
   const next = shown && shown.exitCode === 0 ? signalOf(shown.stdout) : null
-  if (read === signalReads && signalSets === 0) await update($, signal, () => next)
+  if (read !== signalReads || signalSets !== 0) return
+  await update($, signal, () => next)
+  if (next === null) await update($, picking, cur => (cur === 'signal' ? null : cur))
 }
 
 /**
@@ -145,7 +147,7 @@ const setSignal = async ($: EngineInterface, cwd: string, to: Signal): Promise<v
   try {
     await update($, signal, () => to)
     const set = await $.process.run(['factory', 'plant-manager', to], { cwd, timeoutMs: RELAY_TIMEOUT_MS }).catch(() => null)
-    if (set?.exitCode !== 0) $.ui.toast(`factory plant-manager ${to} failed: the signal is unchanged.`)
+    if (set?.exitCode !== 0) $.ui.toast(`factory plant-manager ${to} failed: the bar shows the signal factory reads back.`)
   } finally {
     signalSets--
   }
@@ -2120,7 +2122,7 @@ export const register: Register = (on, options) => {
           ? MODELS.map(m => chip(`model:${m.id}`, prettyModel(m.id), m.color, () => pickModel(m.id), i.model !== null && modelColor(i.model) === m.color ? '●' : '○'))
           : picker === 'effort'
             ? EFFORTS.map(l => chip(`effort:${l.level}`, effortLabel(l.level), l.color, () => pickEffort(l.level), i.effort === l.level ? '●' : '○'))
-            : picker === 'signal' && shownSignal !== null
+            : picker === 'signal'
               ? SIGNALS.map(s => chip(`signal:${s.state}`, s.state, s.color, () => pickSignal(s.state), shownSignal === s.state ? '●' : '○'))
               : null
 

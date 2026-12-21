@@ -351,7 +351,7 @@ test('a pick is read back from factory, and a refused switch says so', async ($,
   await ui.press({ key: 'signal:here' })
   expect(ran).toEqual(['factory plant-manager here'])
   expect(await label()).toBe('away')
-  expect(toasts).toEqual(['factory plant-manager here failed: the signal is unchanged.'])
+  expect(toasts).toEqual(['factory plant-manager here failed: the bar shows the signal factory reads back.'])
   await ui.unmount()
 })
 
@@ -371,11 +371,14 @@ test('a slow read that resolves after a pick never shows the old signal over it'
 })
 
 test('the signal picker closes when the signal can no longer be read', async ($, on) => {
-  const { clock, ui, label } = await signalBar($, on, [() => 'away', () => 'garbled'])
+  const { clock, ui, label } = await signalBar($, on, [() => 'away', () => 'garbled', () => 'here'])
   await ui.press({ key: 'pick:signal' })
   expect(await ui.find({ key: 'signal:here' })).toBeDefined()
   await clock.advance(30_000)
   expect(await label()).toBeUndefined()
+  expect(await ui.find({ key: 'signal:here' })).toBeUndefined()
+  await clock.advance(30_000)
+  expect(await label()).toBe('here')
   expect(await ui.find({ key: 'signal:here' })).toBeUndefined()
   await ui.unmount()
 })
