@@ -41,7 +41,7 @@ Delegate read-only, result-only work to a typed agent: Explore (locate code), de
 delegation:reviewer (findings at file:line), delegation:researcher (web or docs), delegation:skeptic (objections to \
 a plan), claude-code-guide (Claude Code), or another plugin's read-only agent.
 Writing (edits, tests, commits) stays in this session: do it here."""
-BASH_REASON = """Bash write refused: {type} is read-only, and this command changes a file, the repo or a remote.
+BASH_REASON = """Bash write refused: {type} is read-only, and this command changes a file, the repo or a remote: it read {part} as the write.
 Run a throwaway reproduction in a fresh folder: d=$(mktemp -d) && cd "$d" && ..., removed before you report.
 Anything else goes into your report (under Repro or Verify) for the main session to run."""
 # A temporary folder: /tmp, macOS's per-user /var/folders, $TMPDIR, the session's scratchpad; `mktemp -d` is rewritten
@@ -542,9 +542,10 @@ def option(args, names):
 
 
 def bash_writes_outside_temp(command, cwd, session=None):
-    """Whether a command writes, per measure's bash_writes, somewhere other than a temporary folder."""
+    """The part of a command read as a write, per measure's bash_writes, somewhere other than a temporary folder (a
+    path, or the step that could not be read), else None."""
     if not measure.bash_writes(command):
-        return False
+        return None
     sh = Shell(cwd, session)
     first = [
         next((t for t in seg if t not in PREFIXES and not ASSIGN.match(t) and not t.startswith("-")), "")
@@ -574,18 +575,18 @@ def bash_writes_outside_temp(command, cwd, session=None):
         if words[:1] == ["git"]:
             pushed = sh.git_push_is_temp(words, seg)
             if pushed is False:
-                return True
+                return " ".join(words)
             if pushed:
                 continue
         out = targets(seg, measure.bash_writes)
         if out is None:
-            return True
+            return " ".join(words) or " ".join(seg)
         for t in out:
             where = sh.resolve(t)
             if not where:
-                return True
+                return t
             sh.wrote(where)
-    return False
+    return None
 
 
 def log(decision, agent_type, skill, tool):
@@ -621,15 +622,17 @@ def main():
         if measure is None or not agent_type.startswith("delegation:"):
             return 0
         try:
-            if not bash_writes_outside_temp(
+            part = bash_writes_outside_temp(
                 str((payload.get("tool_input") or {}).get("command") or ""),
                 payload.get("cwd"),
                 str(payload.get("session_id") or "") or None,
-            ):
-                return 0
+            )
         except Exception:  # noqa: BLE001 - an unreadable command never blocks by mistake
             return 0
-        reason = BASH_REASON.format(type=agent_type)
+        if not part:
+            return 0
+        part = part if len(part) <= 120 else part[:117] + "..."
+        reason = BASH_REASON.format(type=agent_type, part=json.dumps(part))
     else:
         return 0
     if m == "block":

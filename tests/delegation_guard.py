@@ -312,6 +312,15 @@ class BashGuard(Hook):
             self.assertTrue(self.denied(out), c)
             self.assertIn("mktemp -d", out["hookSpecificOutput"]["permissionDecisionReason"])
 
+    def test_block_names_the_part_read_as_a_write(self):
+        for c, part in (
+            ("echo x > notes.md", '"notes.md"'),
+            ("git -C /work/repo push origin main", '"git -C /work/repo push origin main"'),
+            ("ls && rm -rf build", '"build"'),
+        ):
+            out = self.run_bash(c, CLAUDE_PLUGIN_OPTION_GUARD_MODE="block")
+            self.assertIn(f"it read {part} as the write", out["hookSpecificOutput"]["permissionDecisionReason"], c)
+
     def test_block_lets_reads_through(self):
         for c in ("git status && git log -3", "grep -rn foo . 2>/dev/null | head", "cat a > /dev/null", "ls -la"):
             self.assertFalse(self.blocks(c), c)
