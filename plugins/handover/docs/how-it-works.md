@@ -47,5 +47,6 @@ A cold `python3 handover.py hook` costs about 60 ms of CPU, and `PreToolUse`, `P
 - **Fallback.** With no socket, or nobody listening on it, the client runs the cold hook, which starts the daemon again. Any other failure (the hook raised, the daemon died mid-event) is reported on stderr and the event is not run again, since the daemon may have run its side effects.
 - **Exit.** The daemon exits after an hour without an event, once its socket is gone, or once a script under `scripts/` changed, so that it never serves stale code; the next event falls back to the cold hook.
 - **Off.** `HANDOVER_HOOKD=off` in the session's environment keeps every event on the cold hook.
+- **Why a client, not `http` hooks.** Claude Code can post an event to a URL itself (`type: "http"`), but such a hook carries no session environment, has no fallback when the daemon is down, and is not available on `SessionStart`.
 
 `Stop`, `SessionStart`, `SessionEnd` and the other events stay cold: they are rare, and some need what a detached daemon lacks, such as the terminal the session runs in for the bell. A YOLO run may not call the daemon or its client (the guard treats them as any other script of the plugin).
