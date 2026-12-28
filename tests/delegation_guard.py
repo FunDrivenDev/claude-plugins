@@ -5,6 +5,7 @@ folder. Modes off, log and block; the override variable; the would-block events 
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -649,6 +650,26 @@ class Registration(unittest.TestCase):
         hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]["PreToolUse"]
         [entry] = [h for h in hooks if any("guard_agent_type.py" in c["command"] for c in h["hooks"])]
         self.assertEqual(entry["matcher"], "Agent|Task|Bash")
+        # Without it, Claude Code lets the call through when python3 is missing or fails.
+        self.assertEqual([c.get("onFailure") for c in entry["hooks"]], ["block"])
+
+    def test_an_agents_bash_call_is_not_let_through_when_measure_does_not_load(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hook = shutil.copy(HOOK, tmp)
+            (pathlib.Path(tmp) / "measure.py").write_text("raise RuntimeError('broken')\n")
+            cases = (("delegation:reviewer", "block", 1), ("delegation:reviewer", "log", 0), ("Explore", "block", 0))
+            for agent_type, mode, code in cases:
+                payload = {"tool_name": "Bash", "agent_type": agent_type, "tool_input": {"command": "git push"}}
+                env = {**os.environ, "DELEGATION_GUARD_MODE": mode, "CLAUDE_PLUGIN_DATA": tmp}
+                r = subprocess.run(
+                    [HOOK_PYTHON, "-B", hook],
+                    input=json.dumps(payload),
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=False,
+                )
+                self.assertEqual(r.returncode, code, r.stderr)
 
     def test_the_mode_option_defaults_to_off(self):
         option = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())["userConfig"]["guard_mode"]

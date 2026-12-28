@@ -18,7 +18,10 @@ warning:
 - log: the call goes through, and a would-block event is appended to <plugin data>/guard-agent-type.jsonl;
 - block: the call is refused with what to do instead, and the refusal is logged.
 An event holds the time, the decision, the tool, the agent type and, for an Agent call, the skill running in the
-current turn, nothing else. Any error before the decision lets the call through: the hook never blocks by mistake."""
+current turn, nothing else.
+
+A hook that cannot run (no python3, one that fails, a script that crashes) refuses the call: its hooks.json entry has
+onFailure "block". A call the guard ran on but could not read (its input, a command's syntax) goes through."""
 
 import datetime as dt
 import json
@@ -28,10 +31,10 @@ import re
 import shlex
 import sys
 
-try:  # measure's bash_writes, the definition of a write M2 counts; without it the Bash guard lets every call through
+try:  # measure's bash_writes, the definition of a write M2 counts; without it block mode refuses the agents' Bash calls
     import measure
-except Exception:  # noqa: BLE001
-    measure = None
+except Exception as e:  # noqa: BLE001
+    measure, measure_error = None, e
 
 CATCH_ALL = {"", "general-purpose", "claude", "fork"}
 MODES = {"off", "log", "block"}
@@ -622,8 +625,13 @@ def main():
         reason = REASON.format(type=agent_type or "no subagent_type")
     elif tool == "Bash":
         agent_type = str(payload.get("agent_type") or "")
-        if measure is None or not agent_type.startswith("delegation:"):
+        if not agent_type.startswith("delegation:"):
             return 0
+        if measure is None:  # nothing can tell a write: in block mode, exit 1, which onFailure turns into a refusal
+            print(
+                f"guard-agent-type: measure.py does not load, the call is not checked: {measure_error}", file=sys.stderr
+            )
+            return 1 if m == "block" else 0
         try:
             part = bash_writes_outside_temp(
                 str((payload.get("tool_input") or {}).get("command") or ""),
