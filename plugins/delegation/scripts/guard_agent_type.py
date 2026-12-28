@@ -31,7 +31,7 @@ import re
 import shlex
 import sys
 
-try:  # measure's bash_writes, the definition of a write M2 counts; without it the agents' Bash calls are refused
+try:  # measure's bash_writes, the definition of a write M2 counts; without it block mode refuses the agents' Bash calls
     import measure
 except Exception as e:  # noqa: BLE001
     measure, measure_error = None, e
@@ -627,11 +627,11 @@ def main():
         agent_type = str(payload.get("agent_type") or "")
         if not agent_type.startswith("delegation:"):
             return 0
-        if measure is None:  # nothing can tell a write: exit 1, which onFailure turns into a refusal
+        if measure is None:  # nothing can tell a write: in block mode, exit 1, which onFailure turns into a refusal
             print(
                 f"guard-agent-type: measure.py does not load, the call is not checked: {measure_error}", file=sys.stderr
             )
-            return 1
+            return 1 if m == "block" else 0
         try:
             part = bash_writes_outside_temp(
                 str((payload.get("tool_input") or {}).get("command") or ""),

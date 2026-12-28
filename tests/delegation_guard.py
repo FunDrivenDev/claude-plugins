@@ -657,9 +657,10 @@ class Registration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             hook = shutil.copy(HOOK, tmp)
             (pathlib.Path(tmp) / "measure.py").write_text("raise RuntimeError('broken')\n")
-            for agent_type, code in (("delegation:reviewer", 1), ("Explore", 0), (None, 0)):
+            cases = (("delegation:reviewer", "block", 1), ("delegation:reviewer", "log", 0), ("Explore", "block", 0))
+            for agent_type, mode, code in cases:
                 payload = {"tool_name": "Bash", "agent_type": agent_type, "tool_input": {"command": "git push"}}
-                env = {**os.environ, "DELEGATION_GUARD_MODE": "block", "CLAUDE_PLUGIN_DATA": tmp}
+                env = {**os.environ, "DELEGATION_GUARD_MODE": mode, "CLAUDE_PLUGIN_DATA": tmp}
                 r = subprocess.run(
                     [HOOK_PYTHON, "-B", hook],
                     input=json.dumps(payload),
