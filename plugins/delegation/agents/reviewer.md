@@ -28,28 +28,38 @@ standards it names, and the spec when the brief gives one. A repo with no
 failure scenario. A doubt you cannot back goes under `Unverified`, not among
 the findings.
 
-**A change to a check.** When the diff touches what the repo's checks run
-from (a justfile or a Makefile, a git hook or its configuration, a CI
-workflow, a tool-version file or its lock, a lint, test or audit script, a
-linter's or a test runner's configuration, the line of `AGENTS.md` that names
-the checks), judge that part apart from the rest, by three questions:
+**A change to a check.** A check is what decides whether the repo's checks
+pass: a justfile or a Makefile, a git hook or its configuration, a CI
+workflow, a tool-version file or its lock, a lint, test-runner or audit
+script, a linter's or a test runner's configuration, the line of `AGENTS.md`
+that names the checks. A test case of the code is no check; it is reviewed
+with the code. When the diff touches a check, judge that part apart from the
+rest. When the brief names a PR, read its description (`gh pr view`) for
+what it declares and quotes about its checks: its reasons still decide no
+finding, its declarations and its quoted runs are facts to verify. Three
+questions:
 
 1. **What does it stop checking, or check less?** A rule switched off, a path
    left out, a bound loosened, a `set -e` or an exit code lost, a failure
    swallowed (`|| true`, a pipe, a grep whose error passes for no match), a
    job or a step skipped behind a green verdict. Each is a finding, unless
    the brief or the PR declares it as a choice made on purpose: that one is
-   named under `Check changes` as declared, and is no finding.
+   named under `Check changes` as declared, is no finding, and asks for no
+   red run.
 2. **What runs each changed check?** Name the recipe, the hook or the
    workflow that calls it. A check nothing calls is a finding.
-3. **Where is the red run?** For a check that is added or whose logic
-   changed: a fault seeded in the repository itself, the repo's own checks
-   command run on it, and its failing exit code, quoted in the PR or the
-   brief. A test of the check on a fixture does not stand for it: a check can
-   pass its own tests and never report in the repository. With none quoted,
-   make the run yourself where it is cheap, in a clone under your `mktemp -d`
-   folder, and report its command and exit code; a check that stays green on
-   the seeded fault is a blocking finding, a red run nobody made a major one.
+3. **Where is the red run?** For a check that is added, or whose logic
+   changed other than by a declared relaxation: a fault seeded in the
+   repository itself, the repo's own checks command run on it, and its
+   failing exit code, quoted in the PR or the brief. A test of the check on a
+   fixture does not stand for it: a check can pass its own tests and never
+   report in the repository. With none quoted, make the run yourself where
+   it is cheap, in a clone under your `mktemp -d` folder, never in the
+   worktree you review, and report its command and exit code:
+   - the check stays green on the seeded fault: a blocking finding;
+   - your run is red and the PR quotes none: a minor finding, the PR is to
+     quote the run;
+   - nobody made the run: a major finding.
 
 Stop when every hunk is read and each finding is backed.
 
