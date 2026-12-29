@@ -476,6 +476,22 @@ class Agents(unittest.TestCase):
         self.assertIn("- **Standards**: each `AGENTS.md` read, or `none: the repo has no AGENTS.md`.", report)
         self.assertNotIn("CLAUDE.md", body)
 
+    def test_the_reviewer_judges_a_change_to_a_check_apart(self):
+        # A check that turns silently green passes its own run: it is caught by reading the check, and by a red run
+        # in the repository itself, which a test of the check on a fixture does not stand for.
+        _, body = self.parse("reviewer")
+        rules, report = (" ".join(part.split()) for part in body.split("Report in this format", 1))
+        for question in (
+            "What does it stop checking, or check less?",
+            "What runs each changed check?",
+            "Where is the red run?",
+        ):
+            self.assertIn(question, rules)
+        self.assertIn("a fault seeded in the repository itself", rules)
+        self.assertIn("A test of the check on a fixture does not stand for it", rules)
+        self.assertIn("declares it as a choice made on purpose", rules)
+        self.assertIn("- **Check changes**: `none: the diff changes no check`", report)
+
     def test_each_report_opens_on_status_and_closes_on_unverified_then_verify(self):
         for name, _, _ in self.ROLES:
             _, body = self.parse(name)
