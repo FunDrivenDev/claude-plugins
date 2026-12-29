@@ -498,6 +498,7 @@ class Agents(unittest.TestCase):
         self.assertIn("read its description (`gh pr view`)", rules)
         # The reviewer's own red run stays out of the worktree it reviews, and each outcome has its severity.
         self.assertIn("in a clone under your `mktemp -d` folder, never in the worktree you review", rules)
+        self.assertIn("with the reviewed diff applied there when it is not committed", rules)
         self.assertIn("the check stays green on the seeded fault: a blocking finding", rules)
         self.assertIn("your run is red and the PR quotes none: a minor finding", rules)
         self.assertIn("nobody made the run: a major finding", rules)

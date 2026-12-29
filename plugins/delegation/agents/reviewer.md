@@ -55,7 +55,9 @@ questions:
    fixture does not stand for it: a check can pass its own tests and never
    report in the repository. With none quoted, make the run yourself where
    it is cheap, in a clone under your `mktemp -d` folder, never in the
-   worktree you review, and report its command and exit code:
+   worktree you review, with the reviewed diff applied there when it is not
+   committed (a clone carries commits only), and report its command and
+   exit code:
    - the check stays green on the seeded fault: a blocking finding;
    - your run is red and the PR quotes none: a minor finding, the PR is to
      quote the run;
