@@ -3,6 +3,9 @@
 
 set shell := ["mise", "exec", "--", "bash", "-euo", "pipefail", "-c"]
 
+# A change to one of these files makes the changed scope check every file (just-helpers files).
+export TOOLCHAIN := '^(mise(\.runtime)?\.(toml|lock)|\.miserc\.toml|[Jj]ustfile|hk\.pkl|biome\.json|ruff\.toml|scripts/.*\.sh|\.github/workflows/.*)$'
+
 _default:
     @just --list --unsorted
 
@@ -32,7 +35,7 @@ release sha:
 
 # CI's verdict from the results of the jobs required-checks needs: green when each one succeeded or was skipped.
 ci-verdict *results:
-    scripts/ci-verdict.sh {{ results }}
+    just-helpers ci-verdict {{ results }}
 
 # Check the marketplace and every plugin with Claude Code's own validator, and run the mods' tests, with the Claude Code version mise.toml pins.
 validate:

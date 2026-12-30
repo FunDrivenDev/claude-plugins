@@ -6,7 +6,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 scope=${1:-all}
-files() { scripts/files.sh "$scope" "$1"; }
+just-helpers files "$scope" >/dev/null # a failure stops here: inside [[ -n $(…) ]] it would read as no file in scope
+files() { just-helpers files "$scope" "$1"; }
 run() { # run <pattern> <command…>: the command on the files in scope, if any
   local pattern=$1; shift
   local list; list=$(files "$pattern")
@@ -16,10 +17,10 @@ run() { # run <pattern> <command…>: the command on the files in scope, if any
 
 run '\.sh$' shellcheck
 # Every recipe runs the tools mise.toml pins (fundrivenOS rules/ci/just.md).
-run '^Justfile$' scripts/check-justfile.sh
+run '^Justfile$' just-helpers check-justfile
 run '^\.github/workflows/.*\.ya?ml$' actionlint
 run '^plugins/.*\.tsx?$' biome lint --error-on-warnings --no-errors-on-unmatched
 run '\.py$' ruff format --check --quiet
 run '\.py$' ruff check --quiet
 # The mise setup installs the same tools on every machine (fundrivenOS rules/ci/mise.md).
-if [[ -n "$(files '^(\.?mise(\.runtime)?\.(toml|lock)|\.miserc\.toml|\.mise/locks/.*|[Jj]ustfile|hk\.pkl|\.github/workflows/.*|scripts/.*\.sh)$')" ]]; then scripts/check-mise.sh; fi
+if [[ -n "$(files '^(\.?mise(\.runtime)?\.(toml|lock)|\.miserc\.toml|\.mise/locks/.*|[Jj]ustfile|hk\.pkl|\.github/workflows/.*|scripts/.*\.sh)$')" ]]; then just-helpers check-mise; fi

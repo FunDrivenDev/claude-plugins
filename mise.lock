@@ -70,6 +70,29 @@ url = "https://github.com/biomejs/biome/releases/download/%40biomejs/biome%402.5
 url_api = "https://api.github.com/repos/biomejs/biome/releases/assets/601227628"
 provenance = "github-attestations"
 
+[[tools."github:FunDrivenDev/.github"]]
+version = "0.2.0"
+backend = "github:FunDrivenDev/.github"
+specifiers = ["v0.2.0"]
+
+[tools."github:FunDrivenDev/.github".options]
+asset_pattern = "just-helpers"
+
+[tools."github:FunDrivenDev/.github"."platforms.linux-arm64"]
+checksum = "sha256:a00026f81a5e85c722215d5288c45e29521b504796fe7ab751f0d6ece8349fe3"
+url = "https://github.com/FunDrivenDev/.github/releases/download/v0.2.0/just-helpers"
+url_api = "https://api.github.com/repos/FunDrivenDev/.github/releases/assets/974255539"
+
+[tools."github:FunDrivenDev/.github"."platforms.linux-x64"]
+checksum = "sha256:a00026f81a5e85c722215d5288c45e29521b504796fe7ab751f0d6ece8349fe3"
+url = "https://github.com/FunDrivenDev/.github/releases/download/v0.2.0/just-helpers"
+url_api = "https://api.github.com/repos/FunDrivenDev/.github/releases/assets/974255539"
+
+[tools."github:FunDrivenDev/.github"."platforms.macos-arm64"]
+checksum = "sha256:a00026f81a5e85c722215d5288c45e29521b504796fe7ab751f0d6ece8349fe3"
+url = "https://github.com/FunDrivenDev/.github/releases/download/v0.2.0/just-helpers"
+url_api = "https://api.github.com/repos/FunDrivenDev/.github/releases/assets/974255539"
+
 [[tools.gitleaks]]
 version = "8.30.1"
 backend = "aqua:gitleaks/gitleaks"

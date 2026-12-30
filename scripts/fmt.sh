@@ -4,6 +4,6 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-list=$(scripts/files.sh "${1:-all}" '\.py$')
+list=$(just-helpers files "${1:-all}" '\.py$')
 [[ -z "$list" ]] && exit 0
 printf '%s\n' "$list" | tr '\n' '\0' | xargs -0 mise exec -- ruff format --quiet
