@@ -46,7 +46,7 @@ jobs:
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
         with:
           version: 2026.10.3
-          install_args: just shellcheck actionlint biome ruff
+          install_args: just shellcheck actionlint biome ruff github:FunDrivenDev/.github
       - run: just lint
 
   claude:
@@ -140,7 +140,7 @@ jobs:
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
         with:
           version: 2026.10.3
-          install_args: just
+          install_args: just github:FunDrivenDev/.github
       # Every job it needs runs on every event: a failed or cancelled one
       # fails the verdict.
       - run: |
